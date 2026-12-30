@@ -1,0 +1,72 @@
+import type { Paise } from '../engine/index.ts';
+
+const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const LAKH = 1e5;
+const CRORE = 1e7;
+
+/** Full amount with Indian digit grouping: ₹12,34,567. */
+export function inr(paise: Paise): string {
+  const rupees = Math.round(paise / 100);
+  return `${rupees < 0 ? '−' : ''}₹${whole.format(Math.abs(rupees))}`;
+}
+
+const trim = (value: number, digits: number): string => String(Number(value.toFixed(digits)));
+
+/** Short form for headlines: ₹52.4 lakh, ₹1.25 crore. */
+export function inrShort(paise: Paise): string {
+  const rupees = Math.abs(paise / 100);
+  const sign = paise < 0 ? '−' : '';
+  // The cut-off sits below one crore so that 99.996 lakh is not shown as "100 lakh".
+  if (rupees >= CRORE - 500) return `${sign}₹${trim(rupees / CRORE, 2)} crore`;
+  if (rupees >= LAKH) return `${sign}₹${trim(rupees / LAKH, 2)} lakh`;
+  return inr(paise);
+}
+
+/** Axis labels: 25L, 1.5Cr. */
+export function axisMoney(paise: Paise): string {
+  const rupees = Math.abs(paise / 100);
+  const sign = paise < 0 ? '−' : '';
+  if (rupees >= CRORE) return `${sign}${trim(rupees / CRORE, 2)}Cr`;
+  if (rupees >= LAKH) return `${sign}${trim(rupees / LAKH, 1)}L`;
+  if (rupees >= 1000) return `${sign}${trim(rupees / 1000, 1)}K`;
+  return `${sign}${rupees}`;
+}
+
+export const pct = (value: number, digits = 2): string => `${trim(value, digits)}%`;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTH_NAMES: readonly string[] = MONTHS;
+
+export const monthLabel = (month: string): string =>
+  `${MONTHS[Number(month.slice(5)) - 1] ?? ''} ${month.slice(0, 4)}`;
+
+export function duration(months: number): string {
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const y = years ? `${years} year${years === 1 ? '' : 's'}` : '';
+  const m = rest ? `${rest} month${rest === 1 ? '' : 's'}` : '';
+  return [y, m].filter(Boolean).join(' ') || '0 months';
+}
+
+const UNITS: Record<string, number> = {
+  '': 1,
+  k: 1e3,
+  l: LAKH,
+  lac: LAKH,
+  lacs: LAKH,
+  lakh: LAKH,
+  lakhs: LAKH,
+  cr: CRORE,
+  crore: CRORE,
+  crores: CRORE,
+};
+
+/** Reads what people type: "50,00,000", "₹50L", "50 lakh", "1.2cr". Null if it isn't a number. */
+export function parseAmount(text: string): number | null {
+  const match = /^(\d+(?:\.\d*)?|\.\d+)([a-z]*)$/.exec(text.toLowerCase().replace(/[₹,\s%]/g, ''));
+  if (!match) return null;
+  const unit = UNITS[match[2] ?? ''];
+  if (unit === undefined) return null;
+  // Rounding to paise hides binary noise such as 1.1 x 1e7 = 11000000.000000002.
+  return Math.round(Number(match[1]) * unit * 100) / 100;
+}

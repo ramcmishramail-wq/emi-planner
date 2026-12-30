@@ -1,0 +1,92 @@
+import { useState, type KeyboardEvent } from 'react';
+import { usePlanner, type Update } from '../state/usePlanner.ts';
+import type { PlannerState } from '../state/planner.ts';
+import { AffordTab } from './AffordTab.tsx';
+import { CompareTab } from './CompareTab.tsx';
+import { PlanTab } from './PlanTab.tsx';
+import { TransferTab } from './TransferTab.tsx';
+
+export interface TabProps {
+  state: PlannerState;
+  update: Update;
+}
+
+const TABS = [
+  { id: 'plan', name: 'Plan', view: PlanTab },
+  { id: 'compare', name: 'Compare loans', view: CompareTab },
+  { id: 'switch', name: 'Switch lender', view: TransferTab },
+  { id: 'afford', name: 'Afford a home', view: AffordTab },
+] as const;
+
+export function App() {
+  const { state, update, reset, link } = usePlanner();
+  const [current, setCurrent] = useState(0);
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
+  const tab = TABS[current] ?? TABS[0];
+
+  const onKey = (e: KeyboardEvent): void => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const next = (current + step + TABS.length) % TABS.length;
+    setCurrent(next);
+    document.getElementById(`tab-${TABS[next]?.id}`)?.focus();
+  };
+  const share = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(link());
+      setCopied('yes');
+    } catch {
+      setCopied('no');
+    }
+    setTimeout(() => setCopied(null), 4000);
+  };
+
+  return (
+    <>
+      <header>
+        <div className="top">
+          <h1>EMI Planner</h1>
+          <div className="actions">
+            <span role="status" className="note">
+              {copied === 'yes' && 'Link copied. It contains your figures.'}
+              {copied === 'no' && 'Your browser blocked copying.'}
+            </span>
+            <button type="button" onClick={() => void share()}>
+              Copy link
+            </button>
+            <button type="button" onClick={reset}>
+              Reset
+            </button>
+          </div>
+        </div>
+        <div className="tabs" role="tablist" aria-label="Tools" onKeyDown={onKey}>
+          {TABS.map((t, i) => (
+            <button
+              key={t.id}
+              id={`tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={i === current}
+              aria-controls="panel"
+              tabIndex={i === current ? 0 : -1}
+              onClick={() => setCurrent(i)}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </header>
+      <main>
+        <div id="panel" className="panel" role="tabpanel" aria-labelledby={`tab-${tab.id}`}>
+          <tab.view state={state} update={update} />
+        </div>
+      </main>
+      <footer>
+        <p>
+          Estimates for planning, not financial advice. Lenders may count days or round differently,
+          so check the Key Facts Statement you are given. Your figures stay in this browser.
+        </p>
+      </footer>
+    </>
+  );
+}

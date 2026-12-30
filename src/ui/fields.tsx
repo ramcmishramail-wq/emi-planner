@@ -1,0 +1,181 @@
+import { useId, useState, type ReactNode } from 'react';
+import { inrShort, MONTH_NAMES, parseAmount } from '../state/format.ts';
+
+interface NumberFieldProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  kind?: 'money' | 'percent' | 'number';
+  hint?: ReactNode;
+}
+
+const grouped = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+
+/** Text box for a number. Only valid values reach the planner; leaving the box restores the last one. */
+export function NumberField(props: NumberFieldProps) {
+  const { label, value, onChange, min, max, kind = 'number', hint } = props;
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const check = (text: string): number | string => {
+    const parsed = parseAmount(text);
+    if (parsed === null) return kind === 'money' ? 'Enter an amount in rupees' : 'Enter a number';
+    if (parsed >= min && parsed <= max) return parsed;
+    const show = (x: number): string => (kind === 'money' ? inrShort(x * 100) : String(x));
+    return `Enter ${show(min)} to ${show(max)}`;
+  };
+  const checked = draft === null ? null : check(draft);
+  const error = typeof checked === 'string' ? checked : null;
+  const note = error ?? hint ?? (kind === 'money' && value >= 1e5 ? inrShort(value * 100) : null);
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="box" data-invalid={error !== null}>
+        {kind === 'money' && <span aria-hidden="true">₹</span>}
+        <input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={draft ?? grouped.format(value)}
+          aria-invalid={error !== null}
+          aria-describedby={note ? `${id}-note` : undefined}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const next = check(e.target.value);
+            if (typeof next === 'number') onChange(next);
+          }}
+          onBlur={() => setDraft(null)}
+        />
+        {kind === 'percent' && <span aria-hidden="true">%</span>}
+      </div>
+      {note && (
+        <p id={`${id}-note`} className={error ? 'note error' : 'note'}>
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Tenure typed in years and months, held as months. */
+export function TenureField(props: {
+  label: string;
+  value: number;
+  onChange: (months: number) => void;
+}) {
+  const { label, value, onChange } = props;
+  const years = Math.floor(value / 12);
+  const months = value % 12;
+  return (
+    <fieldset className="pair">
+      <legend>{label}</legend>
+      <NumberField
+        label="Years"
+        value={years}
+        min={0}
+        max={40}
+        onChange={(y) => onChange(clampTenure(Math.round(y) * 12 + months))}
+      />
+      <NumberField
+        label="Months"
+        value={months}
+        min={0}
+        max={11}
+        onChange={(m) => onChange(clampTenure(years * 12 + Math.round(m)))}
+      />
+    </fieldset>
+  );
+}
+const clampTenure = (months: number): number => Math.min(480, Math.max(1, months));
+
+/** Month and year as two lists, because Safari and Firefox have no month picker on desktop. */
+export function MonthField(props: {
+  label: string;
+  value: string;
+  fromYear: number;
+  toYear: number;
+  onChange: (month: string) => void;
+}) {
+  const { label, value, onChange } = props;
+  const id = useId();
+  const year = Number(value.slice(0, 4));
+  const from = Math.min(props.fromYear, year);
+  const to = Math.max(props.toYear, year);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="month">
+        <select
+          id={id}
+          value={value.slice(5)}
+          onChange={(e) => onChange(`${value.slice(0, 4)}-${e.target.value}`)}
+        >
+          {MONTH_NAMES.map((name, i) => (
+            <option key={name} value={String(i + 1).padStart(2, '0')}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={`${label}: year`}
+          value={year}
+          onChange={(e) => onChange(`${e.target.value}-${value.slice(5)}`)}
+        >
+          {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((y) => (
+            <option key={y}>{y}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+export function Select<T extends string | number>(props: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      <select
+        id={id}
+        value={String(props.value)}
+        onChange={(e) => {
+          const chosen = props.options.find(([v]) => String(v) === e.target.value);
+          if (chosen) props.onChange(chosen[0]);
+        }}
+      >
+        {props.options.map(([v, text]) => (
+          <option key={v} value={String(v)}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function Stat(props: {
+  label: string;
+  value: string;
+  note?: string | undefined;
+  hero?: boolean;
+}) {
+  return (
+    <div className={props.hero ? 'stat hero' : 'stat'}>
+      <dt>{props.label}</dt>
+      <dd>
+        <span className="value">{props.value}</span>
+        {props.note && <span className="note">{props.note}</span>}
+      </dd>
+    </div>
+  );
+}
