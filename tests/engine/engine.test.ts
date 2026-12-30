@@ -11,7 +11,9 @@ import {
   financialYearLabel,
   flatToReducingPct,
   isMonth,
+  monthlyInterest,
   monthlyIrr,
+  percentOf,
   monthsBetween,
   monthsFor,
   prepayOrInvest,
@@ -330,5 +332,20 @@ describe('calendar', () => {
     expect(financialYearLabel(2099)).toBe('2099-00');
     expect(isMonth('2027-13')).toBe(false);
     expect(() => addMonths('nope', 1)).toThrow(RangeError);
+  });
+});
+
+describe('percentages of an amount', () => {
+  it('rounds an exact half paisa up, even for rates with no exact binary form', () => {
+    // 8,80,350 rupees at 37.8% is 27,731.025 rupees a month.
+    expect(monthlyInterest(88_035_000, 37.8)).toBe(2_773_103);
+    expect(monthlyInterest(58_326_000, 20.5)).toBe(996_403);
+    // 2.3% of 2,250 rupees, with 18% GST, is 61.065 rupees.
+    expect(percentOf(225_000, 2.3 * 1.18)).toBe(6_107);
+  });
+
+  it('stays exact for very large loans', () => {
+    expect(monthlyInterest(10_000 * 100 * LAKH, 12)).toBe(100 * 100 * LAKH);
+    expect(percentOf(10_000 * 100 * LAKH, 33.33)).toBe(3_333 * 100 * LAKH);
   });
 });

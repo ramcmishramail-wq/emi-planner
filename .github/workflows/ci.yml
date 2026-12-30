@@ -21,6 +21,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage
+      # The figures the engine is compared with must be what the reference program prints today.
+      - run: python3 -I tests/reference/reference.py | diff - tests/reference/reference.json
 
   browser:
     runs-on: ubuntu-latest

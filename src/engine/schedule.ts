@@ -1,6 +1,6 @@
 import { addMonths } from './calendar.ts';
 import { emiFor, monthsFor } from './emi.ts';
-import { ceilToRupee, monthlyInterest, type Paise } from './money.ts';
+import { ceilToRupee, monthlyInterest, percentOf, type Paise } from './money.ts';
 
 /** What a prepayment or a rate change moves: the tenure (EMI stays) or the EMI (tenure stays). */
 export type Adjust = 'tenure' | 'emi';
@@ -151,7 +151,7 @@ export function buildSchedule(loan: Loan, options: PlanOptions = {}): Schedule {
       if (balance <= 0 || p.amount <= 0 || !isDue(p, month)) continue;
       const amount = Math.min(p.amount, balance);
       prepaid += amount;
-      charge += Math.round((amount * chargePct) / 100);
+      charge += percentOf(amount, chargePct);
       balance -= amount;
       if (balance <= 0) break;
       if (p.adjust === 'emi') emi = emiFor(balance, rate, end - month);

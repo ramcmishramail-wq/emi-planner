@@ -1,6 +1,6 @@
 import { addMonths } from './calendar.ts';
 import { emiFor } from './emi.ts';
-import { monthlyInterest, type Paise } from './money.ts';
+import { monthlyInterest, percentOf, type Paise } from './money.ts';
 
 export interface Stage {
   /** 1-based month in which the lender pays the builder. */
@@ -52,7 +52,7 @@ export function constructionLoan(loan: ConstructionLoan, mode: ConstructionMode)
   const release = new Map<number, Paise>();
   let unreleased = principal;
   for (const stage of [...loan.stages].sort((a, b) => a.month - b.month)) {
-    const amount = Math.min(unreleased, Math.round((principal * stage.sharePct) / 100));
+    const amount = Math.min(unreleased, percentOf(principal, stage.sharePct));
     const month = Math.min(stage.month, possession);
     release.set(month, (release.get(month) ?? 0) + amount);
     unreleased -= amount;

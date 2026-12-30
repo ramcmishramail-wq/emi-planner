@@ -1,6 +1,6 @@
 import { emiFor, rawEmi } from './emi.ts';
 import { aprPct } from './irr.ts';
-import { ceilToRupee, type Paise } from './money.ts';
+import { ceilToRupee, percentOf, type Paise } from './money.ts';
 import { buildSchedule } from './schedule.ts';
 
 /**
@@ -32,8 +32,7 @@ export interface OfferResult {
 }
 
 export function evaluateOffer(principal: Paise, offer: Offer): OfferResult {
-  const fees =
-    Math.round(((principal * offer.feePct) / 100) * (1 + offer.gstPct / 100)) + offer.feeFlat;
+  const fees = percentOf(principal, offer.feePct * (1 + offer.gstPct / 100)) + offer.feeFlat;
   let emi: Paise;
   let instalments: number[];
   if (offer.basis === 'flat') {
