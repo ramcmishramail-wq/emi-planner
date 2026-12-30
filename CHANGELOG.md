@@ -1,5 +1,19 @@
 # Changes
 
+## 1.5.0
+
+### Added
+
+- **Check statement** opens the file your bank sent: a PDF, with its password if it has one, or an Excel workbook. Before, it could read only CSV files and pasted text.
+- On a phone, a menu that says what each tool is for. It stays within reach on long pages.
+- Every tool has its own address. It can be linked to or opened in a new tab, and the back button returns to the last one.
+- A picture and a short description when a link to the planner is shared.
+
+### Changed
+
+- "Under construction" is now called "Home being built". The old name read like a page that was not ready.
+- A new version shows up as soon as it is published, not up to ten minutes later.
+
 ## 1.4.0
 
 ### Added

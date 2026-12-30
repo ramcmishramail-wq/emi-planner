@@ -104,6 +104,8 @@ Rates you typed yourself are left out of the replay. Prepayments and EMI increas
 
 **Reading it.** Every bank has its own layout, so the planner ignores the headings and lets arithmetic tell the amounts apart. A line that starts with a date is an entry. The balance is the column that changes from one line to the next by an amount written on the line. Whatever raises the balance is interest if its description says so, or else a charge or more money lent. Whatever lowers it is a payment, or interest given back. A repayment schedule can be read too: each of its lines has an instalment and the interest inside it. Where a balance does not follow from the one before, something is missing, and the interest around that line is left out.
 
+**Opening a file.** A PDF has no table in it, only pieces of text and where they stand on the page. The planner puts every entry back on one line. The space between two entries is wider than the space between the lines of one, so from one date to the next, the entries part at the widest gap. Dates that a narrow column has broken over two or three lines are joined again. Text in another direction, such as a watermark, is left out. You can see and correct the result in the box. The file, its password and its text never leave your browser.
+
 **The rate charged.** Interest covers the days from one interest entry up to the next. A lender that counts by the day has charged
 
 $$\text{rate} = \frac{36{,}500 \times \text{interest}}{\text{sum of the balance on each day}}$$

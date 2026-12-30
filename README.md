@@ -10,16 +10,23 @@ It runs entirely in the browser. There is no server, no account and no tracking,
 
 ## What it does
 
-- **Plan.** Interest and time saved by one-off, monthly or yearly prepayments, or by raising the EMI each year. Start from the time left or from the EMI you pay. Add rate changes, find the extra payment that finishes the loan by a date, weigh prepaying against investing, and download the full schedule. Keep up to four plans and compare them.
-- **Rate history.** Replay the RBI's real rate changes on your loan, such as the 13 rises of 2010 to 2011, and see how high the EMI would go.
-- **Check statement.** Paste your bank's loan statement, or open it as a CSV file. The planner works out the rate behind each month's interest and compares it with the repo rate plus your margin. If you were charged too much, it adds that up and writes the message to your bank.
-- **Switch lender.** The net saving from a balance transfer and the month it pays for itself. It warns you when a smaller EMI costs more in the end.
-- **Clear debts.** How soon you can be free of several debts by paying the highest rate first, against starting with the smallest or paying only the usual amounts.
-- **Compare loans.** The APR of up to four offers, with fees and GST included. Flat rates are converted, so a "7.5% flat" loan shows up as the 13.5% loan it is.
-- **No-cost EMI.** What a "no-cost" offer really costs once you count the cash discount you give up, GST on the hidden interest and the fee, shown as an APR.
-- **Under construction.** A loan the bank releases in stages: interest only until you get the home, or full EMIs from the start.
-- **Afford a home.** The highest price your income and savings can both reach, within the lending ceilings for each loan size.
-- **Rent or buy.** Where each choice leaves you, year by year, and how fast home prices would have to rise for buying to win.
+If you have a loan:
+
+- **[Plan](https://ramcmishramail-wq.github.io/emi-planner/).** Interest and time saved by one-off, monthly or yearly prepayments, or by raising the EMI each year. Start from the time left or from the EMI you pay. Add rate changes, or replay the RBI's real ones, such as the 13 rises of 2010 to 2011, to see how high the EMI would go. Find the extra payment that finishes the loan by a date, weigh prepaying against investing, keep up to four plans to compare, and download the full schedule.
+- **[Check statement](https://ramcmishramail-wq.github.io/emi-planner/?tool=check).** Open the loan statement your bank sent as a PDF, with its password if it has one, or as an Excel or CSV file. The planner works out the rate behind each month's interest and compares it with the repo rate plus your margin. If you were charged too much, it adds that up and writes the message to your bank.
+- **[Switch lender](https://ramcmishramail-wq.github.io/emi-planner/?tool=switch).** The net saving from a balance transfer and the month it pays for itself. It warns you when a smaller EMI costs more in the end.
+- **[Clear debts](https://ramcmishramail-wq.github.io/emi-planner/?tool=debts).** How soon you can be free of several debts by paying the highest rate first, against starting with the smallest or paying only the usual amounts.
+
+If you are taking a loan:
+
+- **[Compare loans](https://ramcmishramail-wq.github.io/emi-planner/?tool=compare).** The APR of up to four offers, with fees and GST included. Flat rates are converted, so a "7.5% flat" loan shows up as the 13.5% loan it is.
+- **[No-cost EMI](https://ramcmishramail-wq.github.io/emi-planner/?tool=no-cost).** What a "no-cost" offer really costs once you count the cash discount you give up, GST on the hidden interest and the fee, shown as an APR.
+
+If you want a home:
+
+- **[Afford a home](https://ramcmishramail-wq.github.io/emi-planner/?tool=afford).** The highest price your income and savings can both reach, within the lending ceilings for each loan size.
+- **[Rent or buy](https://ramcmishramail-wq.github.io/emi-planner/?tool=rent).** Where each choice leaves you, year by year, and how fast home prices would have to rise for buying to win.
+- **[Home being built](https://ramcmishramail-wq.github.io/emi-planner/?tool=build).** A loan the bank releases in stages: interest only until you get the home, or full EMIs from the start.
 
 ![A statement check that found a rate cut passed on five months late](docs/check-statement.png)
 
@@ -62,7 +69,8 @@ npm run dev
 - A [second program](tests/reference/reference.py), written separately in Python with exact fractions, works out 330 random cases across every tool, tax and statements included. The planner must match each one to within a paisa.
 - Every figure quoted in the method document is recalculated by a test.
 - Property tests build hundreds of random loans, debts and construction plans. Each must close at zero, on time, with every row balancing.
-- Browser tests run on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tab. One checks that the page contacts no other site, and one that it opens offline.
+- Browser tests run on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tool. One checks that the page contacts no other site, and one that it opens offline.
+- Those tests also open statements as banks send them: a PDF printed on the spot with dates and descriptions broken over several lines, one locked with a password, and an Excel workbook.
 - The live site is published only after every test passes, from the same files that were tested.
 
 ## Rules it relies on
@@ -91,7 +99,7 @@ Checked in December 2026. Rules change, so check them before you act.
 ## What it leaves out
 
 - Daily interest when planning. Some lenders count by the day, so their figures can differ by a small amount. Check statement handles both.
-- Statements that are scans or photos, which have no text to copy.
+- Statements that are scans or photos, which have no text to read, and Excel files in the format used before 2007.
 - How much of a repo rate change a lender really passes on. The replay assumes all of it.
 - GST on credit card interest, late fees and penalties.
 - Older deductions for first homes, and taking back deductions if a home is sold within five years.
@@ -104,6 +112,7 @@ It is a planning aid, not financial advice.
 
 ```
 src/engine   Loan maths. Plain TypeScript with no dependencies and no UI imports.
+src/files    Turns a statement file into text: PDF, Excel, CSV or a table from a web page.
 src/state    What the user typed: checking, saving, sharing, formatting.
 src/ui       React components, SVG charts, styles.
 docs         The method, with worked examples.
@@ -116,4 +125,4 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed between versions.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). PDFs are read with Mozilla's [pdf.js](https://mozilla.github.io/pdf.js/), which has the Apache 2.0 licence.
