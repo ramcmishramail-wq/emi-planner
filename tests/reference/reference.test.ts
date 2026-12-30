@@ -1,52 +1,68 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMonths,
+  affordability,
   buildSchedule,
   constructionLoan,
   evaluateOffer,
+  evaluateTransfer,
   planDebts,
+  prepayOrInvest,
   rentOrBuy,
+  taxByYear,
   type Adjust,
   type ConstructionMode,
   type DebtOrder,
+  type PlanOptions,
   type RateAdjust,
   type RateBasis,
 } from '../../src/engine/index.ts';
 import reference from './reference.json' with { type: 'json' };
 
-/** Every expected value comes from reference.py, a separate implementation in exact decimals. */
+/** Some steps use ordinary decimals, so the last paisa may round the other way. */
+const near = (got: number | undefined, want: number | undefined): void =>
+  expect(Math.abs((got ?? NaN) - (want ?? NaN))).toBeLessThanOrEqual(1);
+
+/** Every expected value comes from reference.py, a separate program that uses exact fractions. */
 describe('the engine agrees with a separate implementation', () => {
   it.each(reference.schedules.map((c, i) => [i, c] as const))('schedule %i', (_, c) => {
     const { input, expect: want } = c;
-    const s = buildSchedule(
-      {
-        principal: input.principal,
-        annualRatePct: input.rate,
-        months: input.months,
-        firstEmi: '2027-01',
-      },
-      {
-        rateChanges: input.changes.map((r) => ({
-          month: r.month,
-          annualRatePct: r.rate,
-          adjust: r.adjust as RateAdjust,
-        })),
-        prepayments: input.extras.map((e) => ({
-          amount: e.amount,
-          month: e.month,
-          everyMonths: e.every,
-          adjust: e.adjust as Adjust,
-        })),
-        annualStepUpPct: input.stepUp,
-        prepaymentChargePct: input.charge,
-      },
-    );
+    const loan = {
+      principal: input.principal,
+      annualRatePct: input.rate,
+      months: input.months,
+      firstEmi: '2027-01',
+    };
+    const usual: PlanOptions = {
+      rateChanges: input.changes.map((r) => ({
+        month: r.month,
+        annualRatePct: r.rate,
+        adjust: r.adjust as RateAdjust,
+      })),
+    };
+    const s = buildSchedule(loan, {
+      ...usual,
+      prepayments: input.extras.map((e) => ({
+        amount: e.amount,
+        month: e.month,
+        everyMonths: e.every,
+        adjust: e.adjust as Adjust,
+      })),
+      annualStepUpPct: input.stepUp,
+      prepaymentChargePct: input.charge,
+    });
+    const { invest, prepay, ...schedule } = want;
     expect({
       months: s.months,
       interest: s.totalInterest,
       charges: s.totalCharges,
       highest: Math.max(...s.rows.map((r) => r.emi)),
       sample: s.rows.filter((_, i) => i % 12 === 0).map((r) => r.emi),
-    }).toEqual(want);
+    }).toEqual(schedule);
+
+    const choice = prepayOrInvest(buildSchedule(loan, usual), s, input.return);
+    near(choice.investInstead, invest);
+    near(choice.prepayThenInvest, prepay);
   });
 
   it.each(reference.offers.map((c, i) => [i, c] as const))('offer %i', (_, c) => {
@@ -116,8 +132,63 @@ describe('the engine agrees with a separate implementation', () => {
       returnPct: input.return,
       years: input.years,
     }).at(-1);
-    // Growth uses ordinary decimals, so the last paisa may round the other way.
-    expect(Math.abs((end?.buy ?? NaN) - want.buy)).toBeLessThanOrEqual(1);
-    expect(Math.abs((end?.rent ?? NaN) - want.rent)).toBeLessThanOrEqual(1);
+    near(end?.buy, want.buy);
+    near(end?.rent, want.rent);
+  });
+
+  it.each(reference.transfers.map((c, i) => [i, c] as const))('transfer %i', (_, c) => {
+    const { input, expect: want } = c;
+    const t = evaluateTransfer({
+      outstanding: input.owed,
+      currentRatePct: input.oldRate,
+      monthsLeft: input.oldMonths,
+      newRatePct: input.newRate,
+      newMonths: input.newMonths,
+      cost: input.cost,
+    });
+    expect({ net: t.netSaving, ahead: t.breakEvenMonth }).toEqual(want);
+  });
+
+  it.each(reference.budgets.map((c, i) => [i, c] as const))('budget %i', (_, c) => {
+    const { input, expect: want } = c;
+    const a = affordability({
+      monthlyIncome: input.income,
+      existingEmis: input.otherEmis,
+      foirPct: input.share,
+      ratePct: input.rate,
+      months: input.months,
+      savings: input.savings,
+      dutyPct: input.duty,
+    });
+    near(a.price, want.price);
+    near(a.loan, want.loan);
+  });
+
+  it.each(reference.taxes.map((c, i) => [i, c] as const))('tax %i', (_, c) => {
+    const { input, expect: want } = c;
+    // Month 0 of a case is April.
+    const firstEmi = addMonths('2027-04', input.start);
+    const { rows } = buildSchedule({
+      principal: input.principal,
+      annualRatePct: input.rate,
+      months: input.months,
+      firstEmi,
+    });
+    const years = taxByYear(
+      rows,
+      input.owners.map((o) => ({
+        sharePct: o.share,
+        regime: o.regime === 'old' ? 'old' : 'new',
+        marginalRatePct: o.rate,
+        otherSection123: o.other,
+      })),
+      {
+        rent: input.rent,
+        municipalTax: input.municipal,
+        completed: input.ready === null ? null : addMonths(firstEmi, input.ready),
+      },
+    );
+    expect(years).toHaveLength(want.length);
+    years.forEach((year, i) => near(year.taxSaved, want[i]));
   });
 });

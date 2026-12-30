@@ -1,4 +1,4 @@
-"""A second, separate implementation of the loan maths, to check the TypeScript engine against.
+"""A second, separate implementation of the planner's maths, to check the TypeScript engine against.
 
 It is written from the rules in docs/method.md, not from the engine's code. Money is worked out in
 exact fractions, so no result depends on how a computer stores decimals. Run it only when the rules
@@ -66,7 +66,7 @@ def schedule(case):
     longest = max(LONGEST, last)
     emi = instalment(balance, rate, last)
     interest_total = charges = 0
-    emis = []
+    emis, paid = [], []
     month = 0
     while balance > 0:
         month += 1
@@ -97,6 +97,7 @@ def schedule(case):
         if month < last:
             payment = min(payment, emi)
         emis.append(payment)
+        paid.append(payment)
         balance += interest - payment
         for extra in case["extras"]:
             since = month - extra["month"]
@@ -106,7 +107,9 @@ def schedule(case):
                 continue
             amount = min(extra["amount"], balance)
             balance -= amount
-            charges += paise(amount * exact(case["charge"]) / 100)
+            charge = paise(amount * exact(case["charge"]) / 100)
+            charges += charge
+            paid[-1] += amount + charge
             if balance == 0:
                 break
             if extra["adjust"] == "emi":
@@ -119,7 +122,29 @@ def schedule(case):
         "charges": charges,
         "highest": max(emis),
         "sample": [emis[i] for i in range(0, len(emis), 12)],
+        "paid": paid,
     }
+
+
+def growth(pct, years):
+    return (1 + Decimal(str(pct)) / 100) ** years
+
+
+def prepay_or_invest(case):
+    """What each side has on the last day, as the future value of every rupee it put aside."""
+    plan = schedule(case)["paid"]
+    usual = schedule({**case, "extras": [], "stepUp": 0})["paid"]
+    end = max(len(plan), len(usual))
+    invest = prepay = Decimal(0)
+    for month in range(end):
+        extra = plan[month] if month < len(plan) else 0
+        extra -= usual[month] if month < len(usual) else 0
+        later = extra * growth(case["return"], Decimal(end - 1 - month) / 12)
+        if later > 0:
+            invest += later
+        else:
+            prepay -= later
+    return {"invest": paise(Fraction(invest)), "prepay": paise(Fraction(prepay))}
 
 
 def apr(received, payments):
@@ -230,7 +255,7 @@ def rent_or_buy(case):
     """Both sides at the end, as the future value of everything each of them put aside."""
 
     def grown(key, years):
-        return (1 + Decimal(str(case[key])) / 100) ** years
+        return growth(case[key], years)
 
     def share(key):
         return Decimal(str(case[key])) / 100
@@ -258,11 +283,102 @@ def rent_or_buy(case):
     }
 
 
+def transfer(case):
+    old, _ = repay(case["owed"], case["oldRate"], case["oldMonths"])
+    new, _ = repay(case["owed"], case["newRate"], case["newMonths"])
+    total, running = -case["cost"], [-case["cost"]]
+    for month in range(max(len(old), len(new))):
+        total += (old[month] if month < len(old) else 0) - (new[month] if month < len(new) else 0)
+        running.append(total)
+    ahead = [m for m in range(len(running)) if min(running[m:]) >= 0]
+    return {"net": total, "ahead": ahead[0] if ahead else None}
+
+
+def afford(case):
+    """Raises the price for as long as the savings cover what the loan does not."""
+    most = case["income"] * exact(case["share"]) / 100 - case["otherEmis"]
+    r = monthly(case["rate"])
+    by_income = max(0, most) * (case["months"] if r == 0 else (1 - (1 + r) ** -case["months"]) / r)
+    lakh = 100_000_00
+
+    def largest_loan(price):
+        bank = max(
+            min(30 * lakh, price * Fraction(90, 100)),
+            min(75 * lakh, price * Fraction(80, 100)),
+            price * Fraction(75, 100),
+        )
+        return min(by_income, bank)
+
+    low, high = Fraction(0), Fraction(10**14)
+    while high - low > Fraction(1, 100):
+        middle = (low + high) / 2
+        needed = middle * (1 + exact(case["duty"]) / 100) - largest_loan(middle)
+        low, high = (middle, high) if needed <= case["savings"] else (low, middle)
+    return {"price": floor(low), "loan": floor(largest_loan(low))}
+
+
+def tax(case):
+    """Tax saved by each owner in each financial year, from the taxable income with and without the loan."""
+    first = case["start"]  # months since April of year 0
+    balances = [case["principal"]] + repay(case["principal"], case["rate"], case["months"])[1]
+    payments = repay(case["principal"], case["rate"], case["months"])[0]
+    ready = first if case["ready"] is None else first + case["ready"]
+    ready_year = ready // 12
+    years = range(first // 12, (first + len(payments) - 1) // 12 + 1)
+    interest = dict.fromkeys(years, 0)
+    principal = dict.fromkeys(years, 0)
+    let = dict.fromkeys(years, 0)  # months in which the finished home could be let
+    for i, payment in enumerate(payments):
+        year = (first + i) // 12
+        repaid = balances[i] - balances[i + 1]
+        principal[year] += repaid
+        interest[year] += payment - repaid
+        let[year] += first + i >= ready
+    before = sum(v for y, v in interest.items() if y < ready_year)
+    limit = 30_000_00 if ready_year - first // 12 > 5 else 2_00_000_00
+
+    saved = dict.fromkeys(years, 0)
+    for owner in case["owners"]:
+        part = Fraction(owner["share"], 100)
+        old = owner["regime"] == "old"
+        carried = {}  # year of the loss: what is left of it
+        for year in years:
+            if year < ready_year:
+                continue
+            claim = part * (interest[year] + (Fraction(before, 5) if year < ready_year + 5 else 0))
+            if case["rent"] is None:
+                less = min(claim, limit) if old else 0
+            else:
+                months = let[year]
+                rent = part * max(0, case["rent"] * months - Fraction(case["municipal"] * months, 12))
+                rent = rent * 7 / 10
+                house = rent - claim  # income from the home, with the loan
+                if old:
+                    if house < 0:
+                        taxable = max(house, -2_00_000_00)
+                        carried[year] = taxable - house
+                    else:
+                        taxable = house
+                        for since in sorted(carried):
+                            if year - since <= 8:
+                                used = min(carried[since], taxable)
+                                carried[since] -= used
+                                taxable -= used
+                else:
+                    taxable = max(house, 0)
+                less = rent - taxable
+            if old:
+                less += min(part * principal[year], max(0, 1_50_000_00 - owner["other"]))
+            saved[year] += paise(less * exact(owner["rate"]) / 100)
+    return [saved[y] for y in years]
+
+
 def cases():
     rng = random.Random(20261230)
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
     how = lambda: rng.choice(["tenure", "emi"])
     out = {"schedules": [], "offers": [], "debts": [], "constructions": [], "homes": []}
+    out |= {"transfers": [], "budgets": [], "taxes": []}
     for n in range(60):
         case = {
             "principal": rng.randrange(50_000, 2_00_00_000) * 100,
@@ -290,8 +406,11 @@ def cases():
             ],
             "stepUp": rng.choice([0, 0, 0, 5, 8]),
             "charge": rng.choice([0, 0, 2, 4]),
+            "return": rates(0, 14),
         }
-        out["schedules"].append({"input": case, "expect": schedule(case)})
+        expect = {**schedule(case), **prepay_or_invest(case)}
+        del expect["paid"]
+        out["schedules"].append({"input": case, "expect": expect})
     for n in range(30):
         case = {
             "principal": rng.randrange(20_000, 1_00_00_000) * 100,
@@ -347,6 +466,48 @@ def cases():
             "years": rng.randrange(1, 36),
         }
         out["homes"].append({"input": case, "expect": rent_or_buy(case)})
+    for n in range(20):
+        case = {
+            "owed": rng.randrange(1_00_000, 1_00_00_000) * 100,
+            "oldRate": rates(8, 14),
+            "oldMonths": rng.randrange(12, 300),
+            "newRate": rates(7, 12),
+            "newMonths": rng.randrange(12, 361),
+            "cost": rng.randrange(0, 1_00_000) * 100,
+        }
+        out["transfers"].append({"input": case, "expect": transfer(case)})
+    for n in range(40):
+        case = {
+            "income": rng.randrange(20_000, 8_00_000) * 100,
+            "otherEmis": rng.choice([0, 0, rng.randrange(0, 60_000) * 100]),
+            "share": rng.choice([40, 45, 50, 60]),
+            "rate": rates(7, 12),
+            "months": rng.randrange(60, 361),
+            "savings": rng.randrange(1_00_000, 1_00_00_000) * 100,
+            "duty": rates(0, 10),
+        }
+        out["budgets"].append({"input": case, "expect": afford(case)})
+    for n in range(40):
+        shares = rng.choice([[100], [50, 50], [70, 30]])
+        case = {
+            "principal": rng.randrange(10_00_000, 2_00_00_000) * 100,
+            "rate": rates(6, 12),
+            "months": rng.randrange(24, 301),
+            "start": rng.randrange(0, 12),
+            "ready": rng.choice([None, rng.randrange(0, 90)]),
+            "rent": rng.choice([None, rng.randrange(5_000, 1_50_000) * 100]),
+            "municipal": rng.randrange(0, 20_000) * 100,
+            "owners": [
+                {
+                    "share": share,
+                    "regime": rng.choice(["old", "old", "new"]),
+                    "rate": rng.choice([5.2, 20.8, 31.2]),
+                    "other": rng.randrange(0, 2_00_000) * 100,
+                }
+                for share in shares
+            ],
+        }
+        out["taxes"].append({"input": case, "expect": tax(case)})
     return out
 
 

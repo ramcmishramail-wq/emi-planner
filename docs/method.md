@@ -1,0 +1,167 @@
+# How the numbers are worked out
+
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 270 random cases.
+
+- [Money and rounding](#money-and-rounding)
+- [EMI](#emi)
+- [Month by month](#month-by-month)
+- [Rate changes](#rate-changes)
+- [Prepayments and EMI increases](#prepayments-and-emi-increases)
+- [Replaying the RBI's rate changes](#replaying-the-rbis-rate-changes)
+- [APR and flat rates](#apr-and-flat-rates)
+- [Prepay or invest](#prepay-or-invest)
+- [Switching lender](#switching-lender)
+- [Several debts](#several-debts)
+- [Homes under construction](#homes-under-construction)
+- [What you can afford](#what-you-can-afford)
+- [Rent or buy](#rent-or-buy)
+- [Tax](#tax)
+
+## Money and rounding
+
+Amounts are whole paise. Interest, fees and shares are rounded to the nearest paisa, with an exact half rounded up. An EMI is rounded up to the next rupee.
+
+Percentages are used to four decimals. That matters more than it seems: 37.8 has no exact form in binary, so ₹8,80,350 at 37.8% a year, which is exactly ₹27,731.025 of interest a month, would round down to ₹27,731.02 if it were simply multiplied out. The planner multiplies whole numbers instead and gets ₹27,731.03.
+
+## EMI
+
+Interest is charged each month on what is still owed, at a twelfth of the yearly rate, $r$. The EMI that repays a loan $P$ in $n$ months is
+
+$$\text{EMI} = \frac{P \, r}{1 - (1 + r)^{-n}}$$
+
+and turned around, the months needed at a given EMI are
+
+$$n = \frac{-\ln(1 - P \, r / \text{EMI})}{\ln(1 + r)}$$
+
+rounded up to a whole month. If less than a ten-thousandth of a month is left over, it goes into the last instalment instead of adding a month. If the EMI is no more than the first month's interest, the loan is never repaid.
+
+> **Example.** ₹50 lakh at 8.5% for 20 years works out to ₹43,391.16, so the EMI is ₹43,392.
+
+## Month by month
+
+A schedule runs one month at a time, in this order:
+
+1. A rate change, if one starts this month.
+2. The yearly EMI increase, after every 12 instalments.
+3. Interest on the opening balance.
+4. The EMI. The last instalment pays whatever is left, so it is usually smaller.
+5. Prepayments, and the charge on them if the rate is fixed.
+
+> **Example.** In the first month of that loan, interest is ₹35,416.67. The other ₹7,975.33 of the EMI repays the loan, which leaves ₹49,92,024.67. The last of the 240 instalments is ₹42,866.31, and the interest adds up to ₹54,13,554.31.
+
+## Rate changes
+
+When the rate changes, you choose what moves:
+
+- **EMI.** The balance is spread again over the months that are left.
+- **Tenure.** The EMI stays, and the months needed are worked out again.
+- **Half in each.** The EMI moves half of the way, and the tenure takes the rest.
+
+A tenure can't grow past 30 years in all, or past the original tenure if that was longer. If the old EMI can't close the loan by then, or can't even cover the interest, the EMI goes up to what is needed. So the balance never grows.
+
+> **Example.** The rate goes from 8.5% to 9% after a year.
+>
+> | What moves   |     EMI |     Tenure |    Interest |
+> | ------------ | ------: | ---------: | ----------: |
+> | EMI          | ₹44,933 | 240 months | ₹57.65 lakh |
+> | Half in each | ₹44,163 | 251 months | ₹60.72 lakh |
+> | Tenure       | ₹43,392 | 264 months | ₹64.23 lakh |
+>
+> At 12%, a month's interest is ₹49,004.78, more than the old EMI. The tenure goes to 360 months and the EMI to ₹50,591.
+
+## Prepayments and EMI increases
+
+A prepayment comes off the balance right after that month's EMI. "Finish sooner" keeps the EMI and works out the months again. "Lower the EMI" keeps the months and works out the EMI again.
+
+Money saved is everything paid without extra payments, less everything paid with them. Both sides have the same rate changes. Prepayment charges count as money paid.
+
+"Finish by a date" looks for the smallest whole-rupee amount that closes the loan in time if it is added to every EMI. It does so by halving the range, running the full schedule each time.
+
+> **Example.** Prepaying ₹1 lakh with every 12th EMI saves ₹18,55,193.03 and closes the loan in 168 months instead of 240.
+
+## Replaying the RBI's rate changes
+
+The planner holds every change in the repo rate since March 2010, taken from [this list](https://krore.in/blog/repo-rate-history-india-every-rbi-change-since-2001-tested) and compared with [a second one](https://helloaccounting.in/rbi-rates/repo-rate-history). To add a new change, put one line in [`src/engine/repo.ts`](../src/engine/repo.ts).
+
+The first month of the chosen period lines up with your next EMI. From there your rate moves by as many points as the repo rate did, and never below zero. A change reaches the loan at the first reset after the month the RBI made it in. Resets come every month or every three months, counted from your next EMI. Changes that fall before the same reset count as one.
+
+Rates you typed yourself are left out of the replay. Prepayments and EMI increases stay in.
+
+> **Example.** From May 2022 to February 2023 the RBI raised the repo rate six times, by 2.5 points in all. With resets every three months, an 8.5% loan would go to 9.4% at the 4th EMI, 10.4% at the 7th, 10.75% at the 10th and 11% at the 13th.
+
+## APR and flat rates
+
+The APR is the reducing-balance rate at which the instalments repay the money you actually receive, after fees. As in the RBI's Key Facts Statement, it is the monthly rate times 12, not compounded. GST of 18% is added to percentage fees.
+
+A flat rate charges interest on the original loan for the whole tenure. The planner finds the reducing-balance rate with the same EMI.
+
+> **Example.** The RBI's own illustration: ₹20,000 at 15% for 24 months with ₹400 of fees has an EMI of ₹970 and an APR of 17.07%.
+>
+> A flat 7.5% for 48 months is the same as 13.51% on a reducing balance.
+
+## Prepay or invest
+
+Two borrowers spend the same every month until the original loan would have closed. One prepays, and invests the EMIs once the loan is gone. The other invests the extra money from the start. Whoever has more on that last day did better.
+
+The return is growth a year, as funds quote it, so a month's growth is $(1 + g)^{1/12} - 1$. A loan's rate is different: it is charged monthly, so 8.5% on a loan costs 8.84% a year.
+
+> **Example.** That is why investing has to grow by more than about 8.84% a year, after tax, to beat prepaying an 8.5% loan.
+
+## Switching lender
+
+Each month's saving is the old EMI less the new one, for as long as either loan runs. The cost of moving comes off first. The switch pays for itself in the first month after which the running total never drops below zero again. A longer new tenure can look like a gain for years and still end in a loss.
+
+## Several debts
+
+Your budget is the sum of all the payments plus the extra amount, and it stays the same as debts close. Each month every debt gets its interest and its own payment. What is left of the budget goes to one debt:
+
+- **Highest rate first** costs the least interest in total.
+- **Smallest first** usually closes the first debt sooner.
+
+Ties go to the smaller balance, or the higher rate. A plan that takes more than 50 years counts as never cleared.
+
+## Homes under construction
+
+The bank releases the loan in stages, and interest runs only on what it has released. Any share you leave out is released when you get the home.
+
+- **Interest only** pays each month's interest until you get the home. Full EMIs start the month after.
+- **Full EMI** pays the EMI for the whole loan from the first month. Early on, much of it repays the loan, because interest is still low.
+
+## What you can afford
+
+The largest EMI is a share of your income, less the EMIs you already pay. That gives the loan your income can carry.
+
+Your savings must cover the down payment and the stamp duty. With savings $S$, duty $d$ and a lending ceiling of $c$ of the price, the loan can't be more than
+
+$$\frac{c \, S}{1 + d - c}$$
+
+The ceiling depends on the size of the loan: 90% up to ₹30 lakh, 80% up to ₹75 lakh and 75% above that. So each band is worked out in turn, and an answer only counts inside its own band.
+
+## Rent or buy
+
+Two households start with the same money and spend the same every month.
+
+- The **buyer** pays the down payment and stamp duty, then the EMI and the upkeep.
+- The **renter** invests that first sum, then pays the rent.
+
+Each month, whoever has the smaller bill invests the difference. Rent and upkeep go up once a year, by the same percentage. Home prices and savings grow at yearly rates, with a month's growth as in [Prepay or invest](#prepay-or-invest).
+
+At the end of a year the buyer could sell. The money left is the price, less the selling cost, the tax on the profit and the rest of the loan, plus anything invested. The profit is the price less the selling cost, the price paid and the stamp duty.
+
+The lead of buying is therefore
+
+> rise in the home's price − loan interest − upkeep − stamp duty − selling cost − tax + rent paid + growth on the buyer's savings − growth on the renter's savings
+
+which is what the table "Where the difference comes from" shows. "What it takes for buying to win" changes one figure at a time, the price growth or the rent, until the lead is zero.
+
+> **Example.** An ₹80 lakh home with ₹20 lakh down, at 8.5% for 20 years, 7% duty and ₹4,000 of upkeep, or the same home at a rent of ₹25,000. Prices, rent and upkeep rise 5% a year, savings grow 7%, selling costs 2%, and the profit is taxed at 13%. After 10 years the buyer has ₹80.24 lakh and the renter ₹95.45 lakh. Buying would win if prices rose by 6.4% a year.
+
+## Tax
+
+The tax saved is the tax due without the loan, less the tax due with it. It is worked out for each owner and each financial year, April to March.
+
+**A home you live in.** In the old regime, interest up to ₹2 lakh a year and principal up to ₹1.5 lakh come off your income. The principal limit is shared with other savings such as EPF, PPF and life insurance. In the new regime there is nothing to claim.
+
+**A rented-out home.** 30% of the rent, after municipal tax, is never taxed. Interest comes off the rest. In the old regime, up to ₹2 lakh of interest beyond the rent can come off other income, and the remainder can be used against rent for the next eight years. In the new regime, interest can only cancel the rent.
+
+**Before the home is ready.** Interest paid in the financial years before the one in which the home is completed is claimed in five equal parts, starting in that year. The parts share the ₹2 lakh limit, which falls to ₹30,000 if the home took more than five years. Principal repaid in those earlier years can't be claimed.

@@ -1,5 +1,24 @@
 # Changes
 
+## 1.2.0
+
+### Added
+
+- **Rent or buy**: where each choice leaves you year by year, and what it takes for buying to win.
+- **Replay past RBI rate changes** on a floating loan, from the real history since March 2010.
+- The method, written out with worked examples that are tested against the planner.
+- A separate Python program that works out 270 random cases across every tool. The planner has to match it.
+
+### Changed
+
+- "Prepay or invest" now reads the expected return as growth a year, the way funds quote it. An 8.5% loan breaks even at 8.84%, not 8.5%.
+- Negative numbers can be typed where they make sense, such as falling home prices.
+
+### Fixed
+
+- An amount that came to exactly half a paisa could round down instead of up.
+- The last label under a chart could be cut off.
+
 ## 1.1.0
 
 ### Added

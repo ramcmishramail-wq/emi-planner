@@ -1,0 +1,120 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  buildSchedule,
+  evaluateOffer,
+  flatToReducingPct,
+  monthlyInterest,
+  prepayOrInvest,
+  rawEmi,
+  rentOrBuy,
+  replayRepo,
+  toPaise,
+  whenBuyingWins,
+  type Loan,
+  type RateAdjust,
+  type RentBuyInput,
+} from '../src/engine/index.ts';
+import { inr, inrShort, pct } from '../src/state/format.ts';
+import { defaultState } from '../src/state/planner.ts';
+
+/** The document with its layout removed, so that a quoted figure can be found across a line break. */
+const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
+  .replace(/^> ?/gm, '')
+  .replace(/\s+/g, ' ');
+const says = (text: string): void => expect(doc).toContain(text);
+/** To the paisa, for the figures that need it. */
+const exact = (paise: number): string =>
+  `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2 }).format(paise / 100)}`;
+
+const loan: Loan = {
+  principal: toPaise(50_00_000),
+  annualRatePct: 8.5,
+  months: 240,
+  firstEmi: '2027-01',
+};
+const plain = buildSchedule(loan);
+
+describe('the examples in docs/method.md', () => {
+  it('rounding', () => says(`gets ${exact(monthlyInterest(toPaise(8_80_350), 37.8))}`));
+
+  it('EMI', () => {
+    says(`works out to ${exact(Math.round(rawEmi(loan.principal, 8.5, 240)))}`);
+    says(`so the EMI is ${inr(plain.firstEmi)}`);
+  });
+
+  it('month by month', () => {
+    const first = plain.rows[0];
+    if (!first) throw new Error('empty schedule');
+    says(`interest is ${exact(first.interest)}`);
+    says(`The other ${exact(first.principal)}`);
+    says(`which leaves ${exact(first.closing)}`);
+    says(`240 instalments is ${exact(plain.rows.at(-1)?.emi ?? 0)}`);
+    says(`adds up to ${exact(plain.totalInterest)}`);
+  });
+
+  it.each([
+    ['EMI', 'emi'],
+    ['Half in each', 'both'],
+    ['Tenure', 'tenure'],
+  ] satisfies [string, RateAdjust][])('a rate change: %s', (name, adjust) => {
+    const s = buildSchedule(loan, { rateChanges: [{ month: 13, annualRatePct: 9, adjust }] });
+    const cells = [
+      name,
+      inr(s.rows[13]?.emi ?? 0),
+      `${s.months} months`,
+      inrShort(s.totalInterest),
+    ];
+    expect(doc.replace(/ *\| */g, '|')).toContain(`|${cells.join('|')}|`);
+  });
+
+  it('a rate the old EMI cannot cover', () => {
+    const s = buildSchedule(loan, {
+      rateChanges: [{ month: 13, annualRatePct: 12, adjust: 'tenure' }],
+    });
+    says(`a month's interest is ${exact(s.rows[12]?.interest ?? 0)}`);
+    says(`goes to ${s.months} months and the EMI to ${inr(s.notices[0]?.emi ?? 0)}`);
+  });
+
+  it('a prepayment', () => {
+    const s = buildSchedule(loan, {
+      prepayments: [{ amount: toPaise(1_00_000), month: 12, everyMonths: 12, adjust: 'tenure' }],
+    });
+    says(`saves ${exact(plain.totalPaid - s.totalPaid)} and closes the loan in ${s.months} months`);
+    says(`grow by more than about ${pct(prepayOrInvest(plain, s, 7).breakEvenPct ?? 0)}`);
+  });
+
+  it('a replay', () => {
+    const [a, b, c, d] = replayRepo(8.5, { from: '2022-05', to: '2023-02' }, 3, 'emi').map(
+      (x) => `${pct(x.annualRatePct)} at the ${x.month}th`,
+    );
+    says(`go to ${a} EMI, ${b}, ${c} and ${d}.`);
+  });
+
+  it('APR and flat rates', () => {
+    const offer = evaluateOffer(toPaise(20_000), {
+      ratePct: 15,
+      basis: 'reducing',
+      months: 24,
+      feePct: 0,
+      feeFlat: toPaise(400),
+      gstPct: 18,
+    });
+    says(`an EMI of ${inr(offer.emi)} and an APR of ${pct(offer.aprPct ?? 0)}`);
+    says(`the same as ${pct(flatToReducingPct(7.5, 48))} on a reducing balance`);
+  });
+
+  it('rent or buy, which is also what the planner opens with', () => {
+    const { price, downPayment, upkeep, rent, ...rest } = defaultState(new Date()).rentBuy;
+    const input: RentBuyInput = {
+      ...rest,
+      price: toPaise(price),
+      downPayment: toPaise(downPayment),
+      upkeep: toPaise(upkeep),
+      rent: toPaise(rent),
+    };
+    const end = rentOrBuy(input).at(-1);
+    says(`the buyer has ${inrShort(end?.buy ?? 0)} and the renter ${inrShort(end?.rent ?? 0)}`);
+    says(`if prices rose by ${pct(whenBuyingWins(input).priceGrowthPct ?? 0, 1)} a year`);
+  });
+});
