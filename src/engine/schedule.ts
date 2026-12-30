@@ -5,6 +5,9 @@ import { ceilToRupee, monthlyInterest, type Paise } from './money.ts';
 /** What a prepayment or a rate change moves: the tenure (EMI stays) or the EMI (tenure stays). */
 export type Adjust = 'tenure' | 'emi';
 
+/** A rate change can also be split: the EMI moves half the way and the tenure takes the rest. */
+export type RateAdjust = Adjust | 'both';
+
 export interface Loan {
   principal: Paise;
   annualRatePct: number;
@@ -17,7 +20,7 @@ export interface RateChange {
   /** 1-based instalment number from which the new rate applies. */
   month: number;
   annualRatePct: number;
-  adjust: Adjust;
+  adjust: RateAdjust;
 }
 
 export interface Prepayment {
@@ -116,6 +119,9 @@ export function buildSchedule(loan: Loan, options: PlanOptions = {}): Schedule {
       if (change.adjust === 'emi') {
         emi = emiFor(balance, rate, end - paidSoFar);
       } else {
+        if (change.adjust === 'both') {
+          emi = ceilToRupee((emi + emiFor(balance, rate, end - paidSoFar)) / 2);
+        }
         const needed = monthsFor(balance, rate, emi);
         if (paidSoFar + needed > cap) {
           // Stretching further would break the cap, or never repay the loan at all.

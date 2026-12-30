@@ -22,7 +22,7 @@ const options: fc.Arbitrary<PlanOptions> = fc.record({
     fc.record({
       month: fc.integer({ min: 1, max: 200 }),
       annualRatePct: fc.integer({ min: 0, max: 3600 }).map((x) => x / 100),
-      adjust,
+      adjust: fc.constantFrom('tenure' as const, 'emi' as const, 'both' as const),
     }),
     { maxLength: 4 },
   ),

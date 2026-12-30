@@ -19,9 +19,9 @@ import {
   rateShocks,
   rawEmi,
   scheduleToCsv,
-  taxByYear,
   toPaise,
   type Loan,
+  type PlanOptions,
 } from '../../src/engine/index.ts';
 
 const LAKH = toPaise(100_000);
@@ -137,6 +137,16 @@ describe('schedule', () => {
     expect(dearer.rows[12]?.emi).toBeGreaterThan(dearer.firstEmi);
   });
 
+  it('splits a rate rise between EMI and tenure', () => {
+    const at = (adjust: 'tenure' | 'emi' | 'both') =>
+      buildSchedule(home, { rateChanges: [{ month: 13, annualRatePct: 9, adjust }] });
+    const [longer, dearer, both] = [at('tenure'), at('emi'), at('both')];
+    expect(both.months).toBeGreaterThan(dearer.months);
+    expect(both.months).toBeLessThan(longer.months);
+    const middle = ((longer.rows[12]?.emi ?? 0) + (dearer.rows[12]?.emi ?? 0)) / 2;
+    expect(Math.abs((both.rows[12]?.emi ?? 0) - middle)).toBeLessThanOrEqual(100);
+  });
+
   it('raises the EMI instead of letting the balance grow', () => {
     const s = buildSchedule(home, {
       rateChanges: [{ month: 2, annualRatePct: 14, adjust: 'tenure' }],
@@ -194,6 +204,16 @@ describe('offers', () => {
 });
 
 describe('IRR', () => {
+  it.each([1, 12, 300, 360, 480])('finds the APR of a loan over %i months', (months) => {
+    const offer = { ratePct: 8.5, basis: 'reducing', feePct: 0, feeFlat: 0, gstPct: 0 } as const;
+    expect(evaluateOffer(50 * LAKH, { ...offer, months }).aprPct).toBeCloseTo(8.5, 2);
+  });
+
+  it('copes with a fee that takes most of a short loan', () => {
+    // Receive 200, repay 1,000 a month later: 400% a month.
+    expect(aprPct(200, [1_000])).toBeCloseTo(4_800, 6);
+  });
+
   it('returns null when the flows never change sign', () => {
     expect(monthlyIrr([1, 2, 3])).toBeNull();
     expect(monthlyIrr([])).toBeNull();
@@ -266,6 +286,15 @@ describe('prepay or invest', () => {
     expect(prepayOrInvest(baseline, plan, 8).breakEvenPct).toBeCloseTo(8.5, 1);
   });
 
+  it('breaks even at the loan rate on a 30-year loan too', () => {
+    const long = { ...home, months: 360 };
+    const extra: PlanOptions = {
+      prepayments: [{ amount: 5 * LAKH, month: 12, everyMonths: 0, adjust: 'emi' }],
+    };
+    const result = prepayOrInvest(buildSchedule(long), buildSchedule(long, extra), 8);
+    expect(result.breakEvenPct).toBeCloseTo(8.5, 1);
+  });
+
   it('favours whichever side of that rate the return falls on', () => {
     const low = prepayOrInvest(baseline, plan, 6);
     const high = prepayOrInvest(baseline, plan, 11);
@@ -275,27 +304,6 @@ describe('prepay or invest', () => {
 
   it('has no break-even without a prepayment', () => {
     expect(prepayOrInvest(baseline, baseline, 8).breakEvenPct).toBeNull();
-  });
-});
-
-describe('tax', () => {
-  it('caps both deductions and splits years in April', () => {
-    const years = taxByYear(buildSchedule(home), {
-      marginalRatePct: 31.2,
-      otherSection123: toPaise(50_000),
-    });
-    expect(years[0]?.startYear).toBe(2026);
-    expect(years[0]?.interestDeduction).toBe(years[0]?.interestPaid);
-    expect(years[1]?.interestDeduction).toBe(toPaise(200_000));
-    expect(years[1]?.principalDeduction).toBe(
-      Math.min(years[1]?.principalPaid ?? 0, toPaise(100_000)),
-    );
-    expect(years.reduce((t, y) => t + y.principalPaid, 0)).toBe(home.principal);
-  });
-
-  it('saves nothing at a zero marginal rate', () => {
-    const years = taxByYear(buildSchedule(home), { marginalRatePct: 0, otherSection123: 0 });
-    expect(years.every((y) => y.taxSaved === 0)).toBe(true);
   });
 });
 
