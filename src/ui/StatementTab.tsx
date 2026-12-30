@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   addMonths,
   chargedRates,
@@ -26,7 +26,7 @@ import type { TabProps, VisitProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
 import { download } from './download.ts';
 import { MonthField, NumberField, Select, Stat } from './fields.tsx';
-import { readFile } from './read-file.ts';
+import { StatementInput } from './StatementInput.tsx';
 import { calendarTicks } from './ticks.ts';
 
 const FOLLOWS = [
@@ -60,71 +60,6 @@ function read(text: string): { entries: Entry[]; gaps: number[]; charged: Charge
     return 'Only one month of interest was found. The check needs at least two, one after the other.';
   }
   return { ...statement, charged };
-}
-
-function StatementInput({ statement, setStatement }: VisitProps) {
-  const id = useId();
-  const picker = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
-  const change = (text: string | null): void => {
-    setError('');
-    setStatement(text);
-  };
-  return (
-    <section className="card">
-      <h2>Your statement</h2>
-      <div className="field">
-        <label htmlFor={id}>Text of the loan statement</label>
-        <textarea
-          id={id}
-          rows={7}
-          wrap="off"
-          spellCheck={false}
-          autoComplete="off"
-          value={statement ?? EXAMPLE}
-          aria-describedby={`${id}-note`}
-          // The example is there to be replaced.
-          onFocus={(e) => statement === null && e.target.select()}
-          onChange={(e) => change(e.target.value)}
-        />
-        <p id={`${id}-note`} className="note">
-          {statement === null
-            ? 'This is a made-up example. Open your statement, select everything, copy it and paste it here.'
-            : 'It stays in this browser and is forgotten when you close the page.'}
-        </p>
-      </div>
-      {error && (
-        <p className="warn" role="alert">
-          {error}
-        </p>
-      )}
-      <input
-        ref={picker}
-        className="hidden"
-        type="file"
-        tabIndex={-1}
-        aria-hidden="true"
-        accept=".csv,.tsv,.txt,.xls"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (!file) return;
-          void readFile(file).then((result) => {
-            if ('text' in result) change(result.text);
-            else setError(result.error);
-          });
-        }}
-      />
-      <button type="button" onClick={() => picker.current?.click()}>
-        Open a CSV file
-      </button>
-      {statement !== null && (
-        <button type="button" className="quiet" onClick={() => change(null)}>
-          Go back to the example
-        </button>
-      )}
-    </section>
-  );
 }
 
 function AgreedInput({ state, update, charged }: TabProps & { charged: Charged | null }) {
@@ -478,7 +413,7 @@ export function StatementTab(props: TabProps & VisitProps) {
   return (
     <div className="split">
       <div className="inputs">
-        <StatementInput {...props} />
+        <StatementInput {...props} example={EXAMPLE} />
         <AgreedInput {...props} charged={usable?.charged ?? null} />
       </div>
       <div className="results">

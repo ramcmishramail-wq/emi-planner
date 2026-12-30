@@ -16,28 +16,40 @@ async function saved(request) {
   return cache.match(request, { ignoreVary: true });
 }
 
-/** Files the page links to, as full addresses on this site. */
-function linkedFiles(html) {
-  const links = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)];
-  return links.map((match) => new URL(match[1], PAGE).href);
-}
+const addresses = (names) => names.map((name) => new URL(name, PAGE).href);
 
 /** Stores the page with every file it needs, and only then drops files from older versions. */
 async function store(response) {
-  const files = linkedFiles(await response.clone().text());
+  const html = await response.clone().text();
+  const files = addresses([...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]));
+  // The page may need these later. They are kept if they are here, but not fetched in advance.
+  const later = addresses(html.match(/name="later" content="([^"]*)"/)?.[1].split(' ') ?? []);
   const cache = await caches.open(CACHE);
   const wanted = [];
   for (const file of files) if (!file.startsWith(ASSETS) || !(await saved(file))) wanted.push(file);
   await cache.addAll(wanted);
   await cache.put(PAGE, response);
   for (const { url } of await cache.keys()) {
-    if (url !== PAGE && !files.includes(url)) await cache.delete(url);
+    if (url !== PAGE && !files.includes(url) && !later.includes(url)) await cache.delete(url);
   }
+}
+
+async function fromCacheFirst(event) {
+  const hit = await saved(event.request);
+  if (hit) return hit;
+  const response = await fetch(event.request);
+  if (response.ok) {
+    const copy = response.clone();
+    const keep = caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+    event.waitUntil(keep.catch(() => undefined));
+  }
+  return response;
 }
 
 async function fromNetworkFirst(request, fallback, onSuccess) {
   try {
-    const response = await fetch(request);
+    // The server lets a browser reuse the page for ten minutes. Asking anyway costs little.
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response.ok) onSuccess?.(response.clone());
     return response;
   } catch {
@@ -62,7 +74,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || !url.href.startsWith(PAGE)) return;
   if (url.href.startsWith(ASSETS)) {
-    event.respondWith(saved(request).then((hit) => hit ?? fetch(request)));
+    event.respondWith(fromCacheFirst(event));
   } else if (url.origin + url.pathname === PAGE) {
     // Only the page itself is stored here. Opening the icon in a tab must not replace it.
     event.respondWith(

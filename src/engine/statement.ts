@@ -102,10 +102,20 @@ function firstDate(text: string): { date: LooseDate; before: string; after: stri
   return { date: found, before: text.slice(0, index), after: text.slice(index + first[0].length) };
 }
 
-const isDate = (cell: string): boolean => {
-  const found = firstDate(cell);
+/** Whether a text is a date and nothing else. */
+export const isDate = (text: string): boolean => {
+  const found = firstDate(text);
   return found !== null && found.before === '' && found.after === '';
 };
+
+/** The date a line begins with. Only a line number may come before it. */
+function openingDate(line: string): ReturnType<typeof firstDate> {
+  const found = firstDate(line.trim());
+  return found && /^[\d\s.):#-]{0,8}$/.test(found.before) ? found : null;
+}
+
+/** Whether a line of text is where an entry begins. */
+export const startsWithDate = (line: string): boolean => openingDate(line) !== null;
 
 const steps = (days: readonly number[]): { up: number; down: number } => ({
   up: days.filter((day, i) => i > 0 && day > (days[i - 1] ?? day)).length,
@@ -189,18 +199,17 @@ function tableLine(line: string, separator: string): Line | null {
   return { date: firstDate(first)?.date ?? null, amounts, words: words.join(' ') };
 }
 
-/** A line of plain text. It is an entry if nothing but a line number comes before its date. */
+/** A line of plain text. It is an entry if it starts with a date. */
 function textLine(line: string, numbers: RegExp): Line {
-  const found = firstDate(line.trim());
-  const starts = found !== null && /^[\d\s.):#-]{0,8}$/.test(found.before);
+  const found = openingDate(line);
   // Dates inside a description, such as "for 01.03.2026 to 31.03.2026", are not amounts.
   const rest = DATES.reduce(
     (left, [pattern]) => left.replace(pattern, ' '),
-    starts ? found.after : line,
+    found ? found.after : line,
   );
   const matches = [...rest.matchAll(numbers)];
   return {
-    date: starts ? found.date : null,
+    date: found ? found.date : null,
     amounts: matches.map((match, i) => ({ value: amountOf(match), column: i - matches.length })),
     words: rest.replace(numbers, ' ').replace(/\s+/g, ' ').trim(),
   };

@@ -1,10 +1,10 @@
 {
   "name": "emi-planner",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "repository": "github:ramcmishramail-wq/emi-planner",
   "type": "module",
-  "description": "Loan and EMI planner for Indian borrowers: prepayment, rate changes, loan comparison, rent or buy and tax.",
+  "description": "Loan and EMI planner for Indian borrowers: prepayments, rate changes, statement checks, loan comparison, and rent or buy.",
   "license": "MIT",
   "engines": {
     "node": ">=22"
@@ -22,6 +22,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
