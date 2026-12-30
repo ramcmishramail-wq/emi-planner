@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 300 random cases.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 330 random cases.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -9,6 +9,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Prepayments and EMI increases](#prepayments-and-emi-increases)
 - [Comparing plans](#comparing-plans)
 - [Replaying the RBI's rate changes](#replaying-the-rbis-rate-changes)
+- [Checking a loan statement](#checking-a-loan-statement)
 - [APR and flat rates](#apr-and-flat-rates)
 - [No-cost EMI](#no-cost-emi)
 - [Prepay or invest](#prepay-or-invest)
@@ -98,6 +99,26 @@ The first month of the chosen period lines up with your next EMI. From there you
 Rates you typed yourself are left out of the replay. Prepayments and EMI increases stay in.
 
 > **Example.** From May 2022 to February 2023 the RBI raised the repo rate six times, by 2.5 points in all. With resets every three months, an 8.5% loan would go to 9.4% at the 4th EMI, 10.4% at the 7th, 10.75% at the 10th and 11% at the 13th.
+
+## Checking a loan statement
+
+**Reading it.** Every bank has its own layout, so the planner ignores the headings and lets arithmetic tell the amounts apart. A line that starts with a date is an entry. The balance is the column that changes from one line to the next by an amount written on the line. Whatever raises the balance is interest if its description says so, or else a charge or more money lent. Whatever lowers it is a payment, or interest given back. A repayment schedule can be read too: each of its lines has an instalment and the interest inside it. Where a balance does not follow from the one before, something is missing, and the interest around that line is left out.
+
+**The rate charged.** Interest covers the days from one interest entry up to the next. A lender that counts by the day has charged
+
+$$\text{rate} = \frac{36{,}500 \times \text{interest}}{\text{sum of the balance on each day}}$$
+
+percent a year. For one that counts by the month, it is 1,200 times the interest, divided by the balance at the start. A statement does not say which way was used, so the planner tries both. The wrong way makes the rate seem to jump with the length of each month. Counting by the month is taken to be right only if that rate moves less than half as much from month to month.
+
+**The rate agreed.** Banks may take up to three months to pass on a change in the repo rate. So on any day, every repo rate in force in the last three months is allowed, plus your margin. For rates your lender has told you, both the old and the new one are allowed in the month of a change. A night's interest may be charged at the rate of the day before it or the day after.
+
+If you don't know the margin, it is taken from the first month in which the repo rate had not moved for three months. Rates are round figures, so the planner looks for the roundest one that explains that month's interest to the rupee.
+
+**Too much or too little.** Lenders round differently, and some count a payment from the day after it was made. So a month is only called too much if its interest is above the highest agreed rate by more than ₹1 plus one day's interest on the money that moved in that month. All of the difference then counts. Too little works the same way, and in a leap year it also allows for lenders that divide by 366 days.
+
+**The total.** Interest charged by mistake stays in the balance, and is charged interest itself. Each month the running total grows by that interest, at the rate that should have been used, and then by the month's own difference. Interest given back comes off. What is left is how much lower your balance would be if every month had been right.
+
+> **Example.** The statement the page opens with is made up. Its loan was agreed at the repo rate plus 2.65%. In October 2025 the balance was ₹37,53,081 for 5 days and ₹37,16,681 for 26, and the bank added ₹27,348 of interest. That is 8.65% a year. The repo rate had been 5.5% for over three months, so the most it could charge was 8.15%. The difference is ₹1,580.80. Over five months the differences add up to ₹7,473.91 and, with the interest charged on them, to ₹8,087.39 by 30 November 2026.
 
 ## APR and flat rates
 

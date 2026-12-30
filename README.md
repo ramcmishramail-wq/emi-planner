@@ -1,6 +1,6 @@
 # EMI Planner
 
-A loan planner for Indian borrowers. It answers the questions a plain EMI calculator doesn't: what a prepayment really saves, what happens when the rate moves, which offer is cheaper once fees are counted, which debt to clear first, and whether to buy at all.
+A loan planner for Indian borrowers. It answers the questions a plain EMI calculator doesn't: what a prepayment really saves, what happens when the rate moves, whether the bank charged the rate it agreed to, which offer is cheaper once fees are counted, which debt to clear first, and whether to buy at all.
 
 **[Open the planner](https://ramcmishramail-wq.github.io/emi-planner/)**
 
@@ -12,19 +12,22 @@ It runs entirely in the browser. There is no server, no account and no tracking,
 
 - **Plan.** Interest and time saved by one-off, monthly or yearly prepayments, or by raising the EMI each year. Start from the time left or from the EMI you pay. Add rate changes, find the extra payment that finishes the loan by a date, weigh prepaying against investing, and download the full schedule. Keep up to four plans and compare them.
 - **Rate history.** Replay the RBI's real rate changes on your loan, such as the 13 rises of 2010 to 2011, and see how high the EMI would go.
-- **Compare loans.** The APR of up to four offers, with fees and GST included. Flat rates are converted, so a "7.5% flat" loan shows up as the 13.5% loan it is.
-- **No-cost EMI.** What a "no-cost" offer really costs once you count the cash discount you give up, GST on the hidden interest and the fee, shown as an APR.
+- **Check statement.** Paste your bank's loan statement, or open it as a CSV file. The planner works out the rate behind each month's interest and compares it with the repo rate plus your margin. If you were charged too much, it adds that up and writes the message to your bank.
 - **Switch lender.** The net saving from a balance transfer and the month it pays for itself. It warns you when a smaller EMI costs more in the end.
 - **Clear debts.** How soon you can be free of several debts by paying the highest rate first, against starting with the smallest or paying only the usual amounts.
+- **Compare loans.** The APR of up to four offers, with fees and GST included. Flat rates are converted, so a "7.5% flat" loan shows up as the 13.5% loan it is.
+- **No-cost EMI.** What a "no-cost" offer really costs once you count the cash discount you give up, GST on the hidden interest and the fee, shown as an APR.
 - **Under construction.** A loan the bank releases in stages: interest only until you get the home, or full EMIs from the start.
 - **Afford a home.** The highest price your income and savings can both reach, within the lending ceilings for each loan size.
 - **Rent or buy.** Where each choice leaves you, year by year, and how fast home prices would have to rise for buying to win.
+
+![A statement check that found a rate cut passed on five months late](docs/check-statement.png)
 
 ![Rent or buy, with the year in which buying pulls ahead](docs/rent-or-buy.png)
 
 Tax savings cover both regimes, homes you live in or rent out, two co-owners, and interest paid during construction.
 
-Amounts can be typed as `50,00,000`, `50 lakh` or `1.2cr`. Plans are saved in your browser. "Copy link" puts your figures in the link after the `#`, a part that browsers don't send to the web server, but anyone who has the link can read them.
+Amounts can be typed as `50,00,000`, `50 lakh` or `1.2cr`. Plans are saved in your browser. A statement is not: it is forgotten when you close the page. "Copy link" puts your figures in the link after the `#`, a part that browsers don't send to the web server, but anyone who has the link can read them.
 
 ## Run it
 
@@ -56,7 +59,7 @@ npm run dev
 ## Checks
 
 - The engine reproduces the RBI's own worked example: ₹20,000 at 15% for 24 months with ₹400 of fees gives a ₹970 EMI and a 17.07% APR.
-- A [second program](tests/reference/reference.py), written separately in Python with exact fractions, works out 300 random cases across every tool, tax included. The planner must match each one to within a paisa.
+- A [second program](tests/reference/reference.py), written separately in Python with exact fractions, works out 330 random cases across every tool, tax and statements included. The planner must match each one to within a paisa.
 - Every figure quoted in the method document is recalculated by a test.
 - Property tests build hundreds of random loans, debts and construction plans. Each must close at zero, on time, with every row balancing.
 - Browser tests run on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tab. One checks that the page contacts no other site, and one that it opens offline.
@@ -66,25 +69,29 @@ npm run dev
 
 Checked in December 2026. Rules change, so check them before you act.
 
-| Rule                                                                                                      | Source                                                                                                                                                                                       |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No prepayment charge on floating-rate, non-business loans to individuals from 1 January 2026              | [RBI pre-payment charges directions](https://www.rbi.org.in/scripts/bs_circularindexdisplay.aspx?Id=12878)                                                                                   |
-| Choice of a higher EMI, a longer tenure or both when a floating rate resets                               | [RBI circular on floating rate resets](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=12529&Mode=0)                                                                                 |
-| Repo rate changes since March 2010                                                                        | [krore.in](https://krore.in/blog/repo-rate-history-india-every-rbi-change-since-2001-tested), compared with [helloaccounting.in](https://helloaccounting.in/rbi-rates/repo-rate-history)     |
-| New floating-rate home loans from banks follow an outside benchmark, reset at least every three months    | [RBI circular, September 2019](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11677)                                                                                                |
-| 18% GST on the interest and the fee of a credit card EMI, and interest hidden by a shop discount          | [HDFC Bank's EMI terms](https://www.hdfc.bank.in/easyemi/credit-card) and [ClearTax](https://cleartax.in/s/gst-on-no-cost-emi)                                                               |
-| APR and Key Facts Statement                                                                               | [RBI circular](https://www.rbi.org.in/Scripts/FS_Notification.aspx?Id=12663) and its [worked example](https://www.rbi.org.in/hindi1/Upload/content/PDFs/KFS15042024_AN2.pdf) (Hindi edition) |
-| Home loan ceilings of 90%, 80% and 75%                                                                    | [Summary by Ujjivan Small Finance Bank](https://ujjivansfb.bank.in/banking-blogs/home-loan/rbi-home-loan-guidelines-repo-rate-ltv). Not checked against the RBI text for commercial banks.   |
-| ₹2 lakh of interest on a home you live in, ₹30,000 if it is completed late, and the five-year instalments | [Income-tax Act, 2025, section 22](https://www.incometaxindia.gov.in/w/section-22-218)                                                                                                       |
-| Rented-out homes: 30% deduction, ₹2 lakh loss set-off, eight-year carry forward, co-owners                | [Taxmann on house property income](https://www.taxmann.com/post/blog/income-from-house-property-income-tax-act-2025)                                                                         |
-| No loss from house property against other income in the new regime                                        | [Income-tax Act, 2025, section 202](https://www.incometaxindia.gov.in/w/section-202-78)                                                                                                      |
-| 12.5% tax on the profit from a home, and none if it goes into another home in time                        | Income-tax Act, 2025, [section 197](https://www.incometaxindia.gov.in/w/section-197-78) and [section 82](https://www.incometaxindia.gov.in/w/section-82-59)                                  |
-| Home prices: the all-India index went from 100 in 2022-23 to 120.5 in July to September 2026              | [RBI press release](https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64079)                                                                                                   |
-| ₹1.5 lakh of principal, old regime only                                                                   | [ClearTax summary](https://cleartax.in/s/home-loan-tax-benefit) of section 123                                                                                                               |
+| Rule                                                                                                      | Source                                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No prepayment charge on floating-rate, non-business loans to individuals from 1 January 2026              | [RBI pre-payment charges directions](https://www.rbi.org.in/scripts/bs_circularindexdisplay.aspx?Id=12878)                                                                                                                      |
+| Choice of a higher EMI, a longer tenure or both when a floating rate resets                               | [RBI circular on floating rate resets](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=12529&Mode=0)                                                                                                                    |
+| Repo rate changes since March 2010                                                                        | [krore.in](https://krore.in/blog/repo-rate-history-india-every-rbi-change-since-2001-tested), compared with [helloaccounting.in](https://helloaccounting.in/rbi-rates/repo-rate-history)                                        |
+| New floating-rate home loans from banks follow an outside benchmark, reset at least every three months    | [RBI directions on interest rates, 2025](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13149), paragraphs 25 and 38. The rule began in [October 2019](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11677). |
+| Interest is added once a month. Some banks count it by the day, over 365 or 366 days                      | Paragraph 6 of the same directions, and [IDFC FIRST Bank's loan agreement](https://www.idfcfirst.bank.in/content/dam/idfcfirstbank/pdf/HL-Loan-Agreement-AppForm.pdf)                                                           |
+| No interest on penalties since 2024                                                                       | [RBI circular on penal charges](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12527)                                                                                                                                  |
+| Free complaints about a bank after 30 days, and where to go about a housing finance company               | [RBI Ombudsman](https://www.rbi.org.in/Scripts/FS_FAQs.aspx?Id=153) and [National Housing Bank](https://www.nhb.org.in/grievance-redressal-officer/)                                                                            |
+| 18% GST on the interest and the fee of a credit card EMI, and interest hidden by a shop discount          | [HDFC Bank's EMI terms](https://www.hdfc.bank.in/easyemi/credit-card) and [ClearTax](https://cleartax.in/s/gst-on-no-cost-emi)                                                                                                  |
+| APR and Key Facts Statement                                                                               | [RBI circular](https://www.rbi.org.in/Scripts/FS_Notification.aspx?Id=12663) and its [worked example](https://www.rbi.org.in/hindi1/Upload/content/PDFs/KFS15042024_AN2.pdf) (Hindi edition)                                    |
+| Home loan ceilings of 90%, 80% and 75%                                                                    | [Summary by Ujjivan Small Finance Bank](https://ujjivansfb.bank.in/banking-blogs/home-loan/rbi-home-loan-guidelines-repo-rate-ltv). Not checked against the RBI text for commercial banks.                                      |
+| ₹2 lakh of interest on a home you live in, ₹30,000 if it is completed late, and the five-year instalments | [Income-tax Act, 2025, section 22](https://www.incometaxindia.gov.in/w/section-22-218)                                                                                                                                          |
+| Rented-out homes: 30% deduction, ₹2 lakh loss set-off, eight-year carry forward, co-owners                | [Taxmann on house property income](https://www.taxmann.com/post/blog/income-from-house-property-income-tax-act-2025)                                                                                                            |
+| No loss from house property against other income in the new regime                                        | [Income-tax Act, 2025, section 202](https://www.incometaxindia.gov.in/w/section-202-78)                                                                                                                                         |
+| 12.5% tax on the profit from a home, and none if it goes into another home in time                        | Income-tax Act, 2025, [section 197](https://www.incometaxindia.gov.in/w/section-197-78) and [section 82](https://www.incometaxindia.gov.in/w/section-82-59)                                                                     |
+| Home prices: the all-India index went from 100 in 2022-23 to 120.5 in July to September 2026              | [RBI press release](https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64079)                                                                                                                                      |
+| ₹1.5 lakh of principal, old regime only                                                                   | [ClearTax summary](https://cleartax.in/s/home-loan-tax-benefit) of section 123                                                                                                                                                  |
 
 ## What it leaves out
 
-- Daily interest. Some lenders charge by the day, so their figures can differ by a small amount.
+- Daily interest when planning. Some lenders count by the day, so their figures can differ by a small amount. Check statement handles both.
+- Statements that are scans or photos, which have no text to copy.
 - How much of a repo rate change a lender really passes on. The replay assumes all of it.
 - GST on credit card interest, late fees and penalties.
 - Older deductions for first homes, and taking back deductions if a home is sold within five years.

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.4.0
+
+### Added
+
+- **Check statement**: paste a loan statement to see the rate the bank really charged each month, and whether that was more than agreed. It adds up any excess, writes a message to the bank, and can carry the loan into the Plan tab.
+
 ## 1.3.0
 
 ### Added

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   addMonths,
   affordability,
+  announcedRates,
   buildSchedule,
   ceilToRupee,
+  chargedRates,
+  checkInterest,
   constructionLoan,
   emiFor,
   evaluateOffer,
@@ -12,7 +15,9 @@ import {
   noCostEmi,
   planDebts,
   prepayOrInvest,
+  readStatement,
   rentOrBuy,
+  repoLinked,
   taxByYear,
   type Adjust,
   type ConstructionMode,
@@ -185,6 +190,26 @@ describe('the engine agrees with a separate implementation', () => {
       extra: want.extra,
     });
     expect(e.aprPct).toBeCloseTo(want.apr, 6);
+  });
+
+  it.each(reference.statements.map((c, i) => [i, c] as const))('statement %i', (_, c) => {
+    const { input, expect: want } = c;
+    const statement = readStatement(input.text.join('\n'));
+    if (typeof statement === 'string') throw new Error(statement);
+    expect(statement.gaps).toEqual([]);
+    const charged = chargedRates(statement.entries);
+    expect(charged.basis).toBe(input.basis);
+    const agreed =
+      input.margin === null
+        ? announcedRates(
+            input.first,
+            input.changes.map((r) => ({ from: r.from, ratePct: r.rate })),
+          )
+        : repoLinked(input.margin, input.reset);
+    const { over, under, total } = checkInterest(charged, agreed);
+    near(over, want.over);
+    near(under, want.under);
+    near(total, want.total);
   });
 
   it.each(reference.taxes.map((c, i) => [i, c] as const))('tax %i', (_, c) => {

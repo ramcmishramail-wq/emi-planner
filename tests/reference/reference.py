@@ -9,9 +9,13 @@ change:
 
 import json
 import random
+import re
+from calendar import isleap, monthrange
+from datetime import date, timedelta
 from decimal import Decimal, getcontext
 from fractions import Fraction
 from math import ceil, floor
+from pathlib import Path
 
 getcontext().prec = 60
 LONGEST = 360
@@ -402,6 +406,106 @@ def tax(case):
     return [saved[y] for y in years]
 
 
+def repo_history():
+    """The dates of the RBI's changes are facts, not maths, so they come from the planner's own list."""
+    source = (Path(__file__).resolve().parents[2] / "src/engine/repo.ts").read_text()
+    found = re.findall(r"\['(\d{4}-\d\d-\d\d)', ([\d.]+)\]", source)
+    return [(date.fromisoformat(day), exact(rate)) for day, rate in found]
+
+
+REPO = repo_history()
+
+
+def months_later(day, count):
+    """The same day of another month, or its last day if it is shorter."""
+    index = day.year * 12 + day.month - 1 + count
+    year, month = index // 12, index % 12 + 1
+    return date(year, month, min(day.day, monthrange(year, month)[1]))
+
+
+def allowed(case, day):
+    """Every rate that the lender may charge on a day."""
+    if case["margin"] is not None:
+        since = months_later(day, -case["reset"])
+        before = [rate for changed, rate in REPO if changed <= since][-1]
+        rates = [before] + [rate for changed, rate in REPO if since < changed <= day]
+        return [rate + exact(case["margin"]) for rate in rates]
+    this = day.strftime("%Y-%m")
+    before = [case["first"]] + [c["rate"] for c in case["changes"] if c["from"] < this]
+    return [exact(before[-1])] + [exact(c["rate"]) for c in case["changes"] if c["from"] == this]
+
+
+def bank_account(case, rng):
+    """Runs a loan account for some months, and returns its entries."""
+    day = date.fromisoformat(case["start"])
+    balance = case["owed"]
+    entries = [(day, "INTEREST", 1_000_00, balance)]
+    for month, error in enumerate(case["errors"]):
+        end = months_later(date.fromisoformat(case["start"]), month + 1)
+        end = end.replace(day=monthrange(end.year, end.month)[1])
+        # The rate in force when the month began, which is always one of those allowed.
+        rate = allowed(case, day)[0] + exact(error)
+        payments = [(day + timedelta(case["payDay"]), case["emi"])]
+        if rng.random() < 0.1:
+            payments.append((day + timedelta(rng.randrange(1, 28)), rng.randrange(1_000, 90_000) * 100))
+        opening, product, since = balance, 0, day
+        for on, amount in sorted(payments):
+            product += balance * (on - since).days
+            balance -= amount
+            since = on
+            entries.append((on, "PAYMENT", amount, balance))
+        product += balance * (end - since).days
+        yearly = Fraction(product, 365) if case["basis"] == "days" else Fraction(opening, 12)
+        interest = floor(yearly * rate / 10_000 + Fraction(1, 2)) * 100
+        balance += interest
+        entries.append((end, "INTEREST", interest, balance))
+        day = end
+    return entries
+
+
+def check_interest(case, entries):
+    over = under = total = 0
+    start = None
+    for i, (day, kind, amount, _) in enumerate(entries):
+        if kind != "INTEREST":
+            continue
+        if start is None:
+            start = i
+            continue
+        # One entry for each night: the balance that evening, and the rates of either day.
+        nights = []
+        for before, after in zip(entries[start:i], entries[start + 1 : i + 1]):
+            for n in range((after[0] - before[0]).days):
+                evening = before[0] + timedelta(n)
+                rates = allowed(case, evening) + allowed(case, evening + timedelta(1))
+                nights.append((before[3], min(rates), max(rates), isleap(evening.year)))
+        moved = sum(e[2] for e in entries[start + 1 : i])
+        start = i
+        if case["basis"] == "days":
+            unit = Fraction(1, 36_500)
+            highest = sum(b * high for b, _, high, _ in nights) * unit
+            lowest = sum(b * low for b, low, _, _ in nights) * unit
+            average = Fraction(sum(b for b, *_ in nights), len(nights))
+            slack = 100 + moved * unit * highest / (sum(b for b, *_ in nights) * unit)
+        else:
+            average = nights[0][0]
+            highest = Fraction(average, 1200) * max(high for _, _, high, _ in nights)
+            lowest = Fraction(average, 1200) * min(low for _, low, _, _ in nights)
+            slack = 100
+        floor_ = lowest
+        if case["basis"] == "days" and any(leap for *_, leap in nights):
+            floor_ = lowest * 365 / 366
+        excess = 0
+        if amount > highest + slack:
+            excess = paise(amount - highest)
+            over += excess
+        elif amount < floor_ - slack:
+            excess = paise(amount - lowest)
+            under -= excess
+        total += excess + paise(Fraction(total * (amount - excess)) / average)
+    return {"over": over, "under": under, "total": total}
+
+
 def cases():
     rng = random.Random(20261230)
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -548,6 +652,38 @@ def cases():
             "fee": rng.choice([0, 99, 199, 699]) * 100,
         }
         out["cards"].append({"input": case, "expect": card_emi(case)})
+    # Added last, so that the cases above stay as they were.
+    out["statements"] = []
+    for n in range(30):
+        follows_repo = n % 2 == 0
+        count = rng.randrange(6, 30)
+        start = date(rng.randrange(2018, 2025), rng.randrange(1, 13), 1)
+        start = start.replace(day=monthrange(start.year, start.month)[1])
+        owed = rng.randrange(10_00_000, 1_50_00_000)
+        # The lender keeps to the agreed rate for some months, and gets it wrong for others.
+        right, wrong = rng.randrange(1, count), rng.choice([0, 0.25, 0.5, 1, -0.5])
+        case = {
+            "basis": rng.choice(["days", "days", "months"]),
+            "start": start.isoformat(),
+            "owed": owed * 100,
+            "emi": owed // rng.randrange(70, 110) * 100,
+            "payDay": rng.randrange(1, 28),
+            "margin": rng.randrange(40, 80) / 20 if follows_repo else None,
+            "reset": rng.choice([1, 3]),
+            "first": None if follows_repo else rates(7, 12),
+            "changes": [
+                {"from": months_later(start, m).strftime("%Y-%m"), "rate": rates(7, 12)}
+                for m in ([] if follows_repo else [count // 2])
+            ],
+            "errors": [0 if m < right else wrong for m in range(count)],
+        }
+        entries = bank_account(case, rng)
+        expect = check_interest(case, entries)
+        case["text"] = [
+            f"{day.isoformat()} {kind} {amount / 100:.2f} {balance / 100:.2f}"
+            for day, kind, amount, balance in entries
+        ]
+        out["statements"].append({"input": case, "expect": expect})
     return out
 
 

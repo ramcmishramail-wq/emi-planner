@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   buildSchedule,
+  chargedRates,
+  checkInterest,
+  dayText,
   evaluateOffer,
   flatToReducingPct,
   monthlyInterest,
@@ -9,14 +12,17 @@ import {
   noCostEmi,
   prepayOrInvest,
   rawEmi,
+  readStatement,
   rentOrBuy,
   replayRepo,
+  repoLinked,
   toPaise,
   whenBuyingWins,
   type Loan,
   type RateAdjust,
   type RentBuyInput,
 } from '../src/engine/index.ts';
+import { exampleStatement } from '../src/state/example-statement.ts';
 import { inr, inrShort, pct } from '../src/state/format.ts';
 import { defaultState } from '../src/state/planner.ts';
 
@@ -96,6 +102,24 @@ describe('the examples in docs/method.md', () => {
       (x) => `${pct(x.annualRatePct)} at the ${x.month}th`,
     );
     says(`go to ${a} EMI, ${b}, ${c} and ${d}.`);
+  });
+
+  it('a statement check', () => {
+    const statement = readStatement(exampleStatement());
+    if (typeof statement === 'string') throw new Error(statement);
+    const charged = chargedRates(statement.entries);
+    const { periods, over, total } = checkInterest(charged, repoLinked(2.65, 3));
+    const october = periods.find((p) => dayText(p.to) === '2025-10-31');
+    if (!october) throw new Error('no interest in October 2025');
+    // Two balances, held for 5 and 26 days.
+    const [before, after] = [...new Set(october.perDay.map((d) => d.interest * 36_500))];
+    says(`balance was ${inr(before ?? 0)} for 5 days and ${inr(after ?? 0)} for 26`);
+    says(`added ${inr(october.interest)} of interest. That is ${pct(october.ratePct)} a year`);
+    says(`the most it could charge was ${pct(october.agreed.high)}`);
+    says(`The difference is ${exact(october.excess)}`);
+    says(`add up to ${exact(over)}`);
+    expect(dayText(periods.at(-1)?.to ?? 0)).toBe('2026-11-30');
+    says(`to ${exact(total)} by 30 November 2026`);
   });
 
   it('a no-cost EMI', () => {
