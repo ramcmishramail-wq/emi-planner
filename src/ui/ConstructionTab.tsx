@@ -5,7 +5,7 @@ import {
   type ConstructionMode,
   type ConstructionPlan,
 } from '../engine/index.ts';
-import { duration, inr, inrShort, monthLabel } from '../state/format.ts';
+import { duration, inr, inrShort, monthLabel, pct } from '../state/format.ts';
 import {
   LIMITS,
   MAX_LIST,
@@ -39,7 +39,8 @@ export function ConstructionTab({ state, update }: TabProps) {
   const year = Number(build.start.slice(0, 4));
   const ready = addMonths(build.start, loan.possession - 1);
   const saved = interest.totalInterest - full.totalInterest;
-  const shares = build.stages.reduce((t, s) => t + s.sharePct, 0);
+  // Rounded, because shares with decimals can add up to a hair under or over 100.
+  const shares = Number(build.stages.reduce((t, s) => t + s.sharePct, 0).toFixed(2));
   const ends = (p: ConstructionPlan): string => monthLabel(p.rows.at(-1)?.date ?? build.start);
   const rows: [string, (p: ConstructionPlan) => string][] = [
     ['First payment', (p) => inr(p.rows[0]?.paid ?? 0)],
@@ -135,9 +136,9 @@ export function ConstructionTab({ state, update }: TabProps) {
           </button>
           <p className={shares > 100 ? 'note error' : 'note'}>
             {shares > 100
-              ? `The stages add up to ${shares}%. Anything over 100% is ignored.`
+              ? `The stages add up to ${pct(shares)}. Anything over 100% is ignored.`
               : shares < 100
-                ? `The other ${Number((100 - shares).toFixed(2))}% is paid when you get the home.`
+                ? `The other ${pct(100 - shares)} is paid when you get the home.`
                 : 'The stages add up to 100%.'}
           </p>
         </section>

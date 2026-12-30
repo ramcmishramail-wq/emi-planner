@@ -4,6 +4,8 @@ import type { LoanPlan } from './planner.ts';
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 const LAKH = 1e5;
 const CRORE = 1e7;
+/** Keeps a figure and its unit on one line. */
+const NBSP = '\u00a0';
 
 /** Full amount with Indian digit grouping: ₹12,34,567. */
 export function inr(paise: Paise): string {
@@ -18,8 +20,8 @@ export function inrShort(paise: Paise): string {
   const rupees = Math.abs(paise / 100);
   const sign = paise < 0 ? '−' : '';
   // The cut-off sits below one crore so that 99.996 lakh is not shown as "100 lakh".
-  if (rupees >= CRORE - 500) return `${sign}₹${trim(rupees / CRORE, 2)} crore`;
-  if (rupees >= LAKH) return `${sign}₹${trim(rupees / LAKH, 2)} lakh`;
+  if (rupees >= CRORE - 500) return `${sign}₹${trim(rupees / CRORE, 2)}${NBSP}crore`;
+  if (rupees >= LAKH) return `${sign}₹${trim(rupees / LAKH, 2)}${NBSP}lakh`;
   return inr(paise);
 }
 
@@ -50,9 +52,9 @@ export function dayLabel(day: number): string {
 export function duration(months: number): string {
   const years = Math.floor(months / 12);
   const rest = months % 12;
-  const y = years ? `${years} year${years === 1 ? '' : 's'}` : '';
-  const m = rest ? `${rest} month${rest === 1 ? '' : 's'}` : '';
-  return [y, m].filter(Boolean).join(' ') || '0 months';
+  const y = years ? `${years}${NBSP}year${years === 1 ? '' : 's'}` : '';
+  const m = rest || !years ? `${rest}${NBSP}month${rest === 1 ? '' : 's'}` : '';
+  return [y, m].filter(Boolean).join(' ');
 }
 
 const OFTEN: Record<number, string> = { 0: 'once', 1: 'every month', 12: 'every year' };
@@ -72,28 +74,30 @@ export function describePlan(plan: LoanPlan): string {
   return parts.join(', ');
 }
 
-const UNITS: Record<string, number> = {
-  '': 1,
-  k: 1e3,
-  l: LAKH,
-  lac: LAKH,
-  lacs: LAKH,
-  lakh: LAKH,
-  lakhs: LAKH,
-  cr: CRORE,
-  crore: CRORE,
-  crores: CRORE,
-};
+const UNITS = new Map([
+  ['', 1],
+  ['k', 1e3],
+  ['thousand', 1e3],
+  ['l', LAKH],
+  ['lac', LAKH],
+  ['lacs', LAKH],
+  ['lakh', LAKH],
+  ['lakhs', LAKH],
+  ['cr', CRORE],
+  ['crore', CRORE],
+  ['crores', CRORE],
+]);
 
-/** Reads what people type: "50,00,000", "₹50L", "50 lakh", "1.2cr", "-3". Null if it isn't a number. */
+/** Reads what people type: "Rs. 50,000/-", "₹50L", "50 lakh", "1.2cr", "-3". Null if it isn't a number. */
 export function parseAmount(text: string): number | null {
   const plain = text
     .toLowerCase()
     .replace(/[₹,\s%]/g, '')
+    .replace(/^(rs\.?|inr)|\/-$/g, '')
     .replace('−', '-');
   const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z]*)$/.exec(plain);
   if (!match) return null;
-  const unit = UNITS[match[2] ?? ''];
+  const unit = UNITS.get(match[2] ?? '');
   if (unit === undefined) return null;
   // Rounding to paise hides binary noise such as 1.1 x 1e7 = 11000000.000000002.
   return Math.round(Number(match[1]) * unit * 100) / 100;

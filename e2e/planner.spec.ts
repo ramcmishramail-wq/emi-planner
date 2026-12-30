@@ -63,10 +63,21 @@ test('a tenure is typed in whole years and months', async ({ page }) => {
 });
 
 test('a prepayment and a rate change can be added', async ({ page }) => {
-  await expect(result(page)).toContainText('You save');
+  await expect(result(page)).toContainText('Paying extra saves you');
   await page.getByRole('button', { name: 'Add a rate change' }).click();
   await page.getByLabel('New rate').fill('14');
   await expect(result(page)).toContainText('EMI has to rise');
+});
+
+test('a tenure no lender would allow is not offered as a way out', async ({ page }) => {
+  const card = page.locator('section', { hasText: 'If your rate changed today' });
+  const tenure = page.getByRole('group', { name: 'Time left to repay' }).getByLabel('Years');
+  await expect(card).toContainText('Never repaid');
+  await expect(card).toContainText('the EMI has to rise as well');
+  await tenure.fill('28');
+  await expect(card).toContainText('Over 30 years');
+  await tenure.fill('10');
+  await expect(card).not.toContainText('has to rise');
 });
 
 test('the time left can be worked out from the EMI', async ({ page }) => {
@@ -138,10 +149,10 @@ test('every tool has its own address, and the back button returns to the last on
   await expect(result(page)).toContainText('This EMI costs you');
   await page.goBack();
   await expect(page).toHaveURL('/');
-  await expect(result(page)).toContainText('You save');
+  await expect(result(page)).toContainText('Paying extra saves you');
   // An address from an older version, or one with a mistake in it, still opens the planner.
   await page.goto('/?tool=unknown');
-  await expect(result(page)).toContainText('You save');
+  await expect(result(page)).toContainText('Paying extra saves you');
 });
 
 test('a tool can be opened in a tab of its own', async ({ page, context }, { project }) => {
@@ -151,7 +162,7 @@ test('a tool can be opened in a tab of its own', async ({ page, context }, { pro
     .getByRole('link', { name: 'Rent or buy' })
     .click({ modifiers: ['ControlOrMeta'] });
   await expect(result(await opened)).toContainText('ahead by');
-  await expect(result(page)).toContainText('You save');
+  await expect(result(page)).toContainText('Paying extra saves you');
 });
 
 test('the menu can be closed again, and is always within reach', async ({ page }, { project }) => {
@@ -262,6 +273,22 @@ test('the schedule opens by year and downloads', async ({ page }) => {
   expect((await download).suggestedFilename()).toBe('loan-schedule.csv');
 });
 
+test('a printed page has the figures but not the buttons, in black on white', async ({ page }) => {
+  const ink = () => page.evaluate(() => getComputedStyle(document.body).color);
+  await page.emulateMedia({ colorScheme: 'light' });
+  const black = await ink();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await ink()).not.toBe(black);
+  await page.emulateMedia({ colorScheme: 'dark', media: 'print' });
+  expect(await ink()).toBe(black);
+  await expect(page.getByLabel('Loan amount, or what you still owe')).toBeVisible();
+  const table = page.getByRole('region', { name: 'Repayment schedule' });
+  await expect(table.getByRole('row').nth(1)).toHaveText(/^20\d\d-\d\d/);
+  await expect(page.getByRole('button', { name: 'Reset' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toBeHidden();
+  await expect(tools(page)).toBeHidden();
+});
+
 test('charts can be read with the keyboard', async ({ page }) => {
   const chart = page.getByRole('img', { name: /Loan balance/ });
   await chart.focus();
@@ -274,6 +301,13 @@ test('a longer switch is flagged when it costs more', async ({ page }) => {
   await expect(result(page)).toContainText('Switching saves');
   await page.getByRole('group', { name: 'New tenure' }).getByLabel('Years').fill('28');
   await expect(result(page)).toContainText('A smaller EMI is not a saving here');
+});
+
+test('switching to the same terms for nothing makes no difference', async ({ page }) => {
+  await goTo(page, 'Switch lender');
+  await page.getByLabel('New rate').fill('9.25');
+  await page.getByLabel('Cost of moving').fill('0');
+  await expect(result(page)).toContainText('Switching makesNo difference');
 });
 
 test('a target date can be turned into a prepayment', async ({ page }) => {
@@ -301,6 +335,8 @@ test('buying wins only if prices rise fast enough', async ({ page }) => {
   const growth = page.getByLabel('Home prices rise a year by');
   await growth.fill('10');
   await expect(result(page)).toContainText('Buying leaves you ahead by');
+  // The number pad of a phone may have no minus sign.
+  await expect(growth).toHaveAttribute('inputmode', 'text');
   await growth.fill('-2');
   await expect(result(page)).toContainText('Renting leaves you ahead by');
   await page.getByLabel('Your down payment').fill('5 lakh');
@@ -477,6 +513,26 @@ test('debts that can never be cleared are called out', async ({ page }) => {
   await expect(result(page)).toContainText('never clear your debts');
 });
 
+test('a debt with nothing owed is not given a closing date', async ({ page }) => {
+  await goTo(page, 'Clear debts');
+  await page.getByLabel('Amount owed').first().fill('0');
+  const dates = page.getByRole('region', { name: 'Closing dates' });
+  await expect(dates.getByRole('row', { name: /^Credit card/ })).toHaveText(
+    'Credit cardNothing owedNothing owed',
+  );
+});
+
+test('stages with decimals can add up to exactly 100%', async ({ page }) => {
+  await goTo(page, 'Home being built');
+  await page.getByRole('button', { name: 'Remove stage 4' }).click();
+  // In binary, these add up to a hair over 100.
+  const share = page.getByLabel('Share of the loan');
+  for (const [i, value] of ['40.1', '33.7', '26.2'].entries()) await share.nth(i).fill(value);
+  await expect(page.getByText('The stages add up to 100%.')).toBeVisible();
+  await share.nth(2).fill('26');
+  await expect(page.getByText('The other 0.2% is paid when you get the home.')).toBeVisible();
+});
+
 test('a co-owner doubles the deduction on a home under construction', async ({ page }) => {
   await goTo(page, 'Home being built');
   await expect(result(page)).toContainText('Paying full EMIs from the start saves');
@@ -496,7 +552,7 @@ test('opens without a network after the first visit', async ({ page, context }) 
   await page.goto('/icon.svg');
   await context.setOffline(true);
   await page.goto('/');
-  await expect(result(page)).toContainText('You save');
+  await expect(result(page)).toContainText('Paying extra saves you');
   await context.setOffline(false);
   // Chrome looks for a favicon when it shows a bare image. The app's own page never does.
   problems = problems.filter((p) => !p.endsWith('/favicon.ico'));

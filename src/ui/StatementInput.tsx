@@ -132,6 +132,10 @@ export function StatementInput({
   return (
     <section className="card">
       <h2>Your statement</h2>
+      <p className="note">
+        Get the statement of your loan account from your bank’s website or app. It has to show the
+        interest that was added, and what you owe after each entry.
+      </p>
       <input
         ref={picker}
         className="hidden"

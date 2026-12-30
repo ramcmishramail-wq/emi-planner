@@ -22,7 +22,8 @@ export function TransferTab({ state, update }: TabProps) {
     () => evaluateTransfer({ ...t, outstanding: toPaise(t.outstanding), cost: toPaise(t.cost) }),
     [t],
   );
-  const worth = result.netSaving > 0;
+  const { netSaving } = result;
+  const worth = netSaving > 0;
   const { amount, ratePct } = state.loan;
   const mine = {
     outstanding: amount,
@@ -92,14 +93,18 @@ export function TransferTab({ state, update }: TabProps) {
       <div className="results">
         <section className="card" aria-label="Result">
           <dl className="stats" aria-live="polite">
-            <Stat
-              hero
-              label={worth ? 'Switching saves' : 'Switching costs you'}
-              value={inrShort(Math.abs(result.netSaving))}
-              note={
-                worth ? paysOff(result.breakEvenMonth) : 'more than staying, over the whole loan'
-              }
-            />
+            {netSaving === 0 ? (
+              <Stat hero label="Switching makes" value="No difference" />
+            ) : (
+              <Stat
+                hero
+                label={worth ? 'Switching saves' : 'Switching costs you'}
+                value={inrShort(Math.abs(netSaving))}
+                note={
+                  worth ? paysOff(result.breakEvenMonth) : 'more than staying, over the whole loan'
+                }
+              />
+            )}
             <Stat label="EMI now" value={inr(result.currentEmi)} />
             <Stat
               label="New EMI"

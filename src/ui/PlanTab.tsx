@@ -5,6 +5,7 @@ import {
   emiFor,
   financialYear,
   financialYearLabel,
+  longestTenure,
   scheduleToCsv,
   toPaise,
   toRupees,
@@ -160,12 +161,11 @@ function Inputs({ state, update }: TabProps) {
           />
         ) : (
           <p className="note">
-            No prepayment charge is counted. For floating-rate loans to individuals, other than for
-            business,{' '}
+            No prepayment charge is counted. RBI rules{' '}
             <a href="https://www.rbi.org.in/scripts/bs_circularindexdisplay.aspx?Id=12878">
-              RBI bars it
+              do not allow one
             </a>{' '}
-            if the loan was sanctioned or renewed from 1 January 2026.
+            on a floating-rate loan to an individual, unless it is for business.
           </p>
         )}
       </section>
@@ -348,7 +348,7 @@ export function PlanTab({ state, update }: TabProps) {
             {extra ? (
               <Stat
                 hero
-                label={saved >= 0 ? 'You save' : 'You lose'}
+                label={`Paying extra ${saved >= 0 ? 'saves' : 'costs'} you`}
                 value={inrShort(Math.abs(saved))}
                 note={
                   sooner > 0
@@ -374,8 +374,8 @@ export function PlanTab({ state, update }: TabProps) {
           {plan.notices.map((n) => (
             <p className="warn" key={n.month}>
               <b>EMI has to rise.</b> From {monthLabel(addMonths(loan.firstEmi, n.month - 1))} your
-              old EMI could not close the loan within {duration(Math.max(360, loan.months))}, so it
-              goes up to {inr(n.emi)}.
+              old EMI could not close the loan within {duration(longestTenure(loan))}, so it goes up
+              to {inr(n.emi)}.
             </p>
           ))}
         </section>

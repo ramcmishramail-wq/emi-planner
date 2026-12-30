@@ -208,7 +208,7 @@ export function RentBuyTab({ state, update }: TabProps) {
             <Stat
               label="EMI"
               value={loan > 0 ? inr(emiFor(loan, home.ratePct, home.months)) : 'No loan'}
-              note={`${inr(input.rent)} rent`}
+              note={`against ${inr(input.rent)} of rent`}
             />
           </dl>
           {loan > most && (
@@ -288,7 +288,7 @@ export function RentBuyTab({ state, update }: TabProps) {
               <tbody>
                 {stays.map(({ stay: length, limits }) => (
                   <tr key={length}>
-                    <th scope="row">{after(length).replace(' ', '\u00a0')}</th>
+                    <th scope="row">{after(length)}</th>
                     <td>{growthText(limits)}</td>
                     <td>{rentText(limits)}</td>
                   </tr>

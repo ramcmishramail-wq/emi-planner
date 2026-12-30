@@ -3,6 +3,7 @@ import {
   addMonths,
   buildSchedule,
   extraToFinishBy,
+  longestTenure,
   monthsBetween,
   prepayOrInvest,
   rateShocks,
@@ -34,6 +35,12 @@ export const highestEmi = (s: Schedule): Paise =>
 
 export function ShockCard({ loan }: { loan: Loan }) {
   const shocks = rateShocks(loan, [-1, -0.5, -0.25, 0.25, 0.5, 1, 2]);
+  const longest = longestTenure(loan);
+  const tooLong = shocks.some(({ months }) => months === null || months > longest);
+  const tenure = (months: number | null): string => {
+    if (months === null) return 'Never repaid';
+    return months > longest ? `Over ${duration(longest)}` : duration(months);
+  };
   return (
     <section className="card">
       <h2>If your rate changed today</h2>
@@ -58,12 +65,18 @@ export function ShockCard({ loan }: { loan: Loan }) {
                   </span>
                 </th>
                 <td>{inr(s.emi)}</td>
-                <td>{s.months === null ? 'Never repaid' : duration(s.months)}</td>
+                <td>{tenure(s.months)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {tooLong && (
+        <p className="note">
+          Where the tenure would pass {duration(longest)}, or never end, the EMI has to rise as
+          well.
+        </p>
+      )}
     </section>
   );
 }
@@ -160,8 +173,7 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
       {notice && (
         <p className="warn">
           <b>A longer tenure is not enough here.</b> The loan reaches its limit of{' '}
-          {duration(Math.max(360, loan.months))}, so from {at(notice.month)} the EMI has to rise as
-          well.
+          {duration(longestTenure(loan))}, so from {at(notice.month)} the EMI has to rise as well.
         </p>
       )}
       <h3>Your interest rate</h3>
@@ -266,6 +278,11 @@ export function GoalCard(props: TabProps & { loan: Loan; options: PlanOptions; p
           </button>
         </>
       )}
+      <p className="note">
+        Once a home loan is fully repaid, the lender has{' '}
+        <a href="https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12535">30 days</a> to
+        return your property papers. After that it owes you ₹5,000 for each day of its delay.
+      </p>
     </section>
   );
 }

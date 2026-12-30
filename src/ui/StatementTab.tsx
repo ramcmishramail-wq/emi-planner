@@ -284,6 +284,15 @@ function RateTable({ check, runs }: { check: InterestCheck; runs: readonly RateR
           </tbody>
         </table>
       </div>
+      {check.over > 0 && (
+        <p className="note">
+          Interest is due only for the days you owed the money. In 2024 the RBI{' '}
+          <a href="https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12678&Mode=0">
+            told lenders to stop
+          </a>{' '}
+          charging a whole month when a loan was paid out or repaid part-way through it.
+        </p>
+      )}
     </section>
   );
 }
@@ -350,8 +359,9 @@ function LetterCard({ letter }: { letter: string }) {
         </span>
       </div>
       <p className="note">
-        If a bank has not answered in 30 days, or you do not accept its answer, you can complain to
-        the <a href="https://www.rbi.org.in/Scripts/FS_FAQs.aspx?Id=153">RBI Ombudsman</a>, free of
+        If a bank has not answered in 30 days, or you do not accept its answer, you have 90 days to
+        complain to the{' '}
+        <a href="https://www.rbi.org.in/Scripts/FS_FAQs.aspx?Id=153">RBI Ombudsman</a>, free of
         charge. For a housing finance company, go to the{' '}
         <a href="https://www.nhb.org.in/grievance-redressal-officer/">National Housing Bank</a>.
       </p>

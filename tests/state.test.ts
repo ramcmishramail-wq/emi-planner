@@ -33,22 +33,26 @@ describe('amounts', () => {
     ['1.1cr', 11_000_000],
     ['2.5 crore', 25_000_000],
     ['75k', 75_000],
+    ['5 thousand', 5_000],
+    ['Rs. 50,000/-', 50_000],
+    ['INR 2 lakh', 2_00_000],
     ['8.5%', 8.5],
     ['.5', 0.5],
     ['-3', -3],
     ['−2.5%', -2.5],
   ])('reads %s', (text, value) => expect(parseAmount(text)).toBe(value));
 
-  it.each(['', '-', 'abc', '5 dollars', '5-', '1.2.3', 'constructor'])('refuses %j', (text) =>
-    expect(parseAmount(text)).toBeNull(),
+  it.each(['', '-', 'abc', 'Rs', '5 dollars', '5-', '1.2.3', '5constructor'])(
+    'refuses %j',
+    (text) => expect(parseAmount(text)).toBeNull(),
   );
 
   it('uses Indian grouping and units', () => {
     expect(inr(1234567_00)).toBe('₹12,34,567');
     expect(inr(-500_00)).toBe('−₹500');
-    expect(inrShort(52_40_000_00)).toBe('₹52.4 lakh');
-    expect(inrShort(99_99_800_00)).toBe('₹1 crore');
-    expect(inrShort(-1_25_00_000_00)).toBe('−₹1.25 crore');
+    expect(inrShort(52_40_000_00)).toBe('₹52.4\u00a0lakh');
+    expect(inrShort(99_99_800_00)).toBe('₹1\u00a0crore');
+    expect(inrShort(-1_25_00_000_00)).toBe('−₹1.25\u00a0crore');
     expect(inrShort(900_00)).toBe('₹900');
     expect([0, 5000_00, 2_50_000_00, 1_50_00_000_00].map(axisMoney)).toEqual([
       '0',
@@ -59,9 +63,9 @@ describe('amounts', () => {
   });
 
   it('writes durations and months', () => {
-    expect(duration(13)).toBe('1 year 1 month');
-    expect(duration(24)).toBe('2 years');
-    expect(duration(0)).toBe('0 months');
+    expect(duration(13)).toBe('1\u00a0year 1\u00a0month');
+    expect(duration(24)).toBe('2\u00a0years');
+    expect(duration(0)).toBe('0\u00a0months');
     expect(monthLabel('2027-01')).toBe('Jan 2027');
   });
 });
@@ -183,7 +187,7 @@ describe('kept plans', () => {
   });
 
   it('are described by what they add', () => {
-    expect(describePlan(defaults)).toBe('₹1 lakh every year');
+    expect(describePlan(defaults)).toBe('₹1\u00a0lakh every year');
     expect(
       describePlan({
         ...steps,
@@ -193,7 +197,7 @@ describe('kept plans', () => {
         ],
         rateChanges: [{ from: '2028-01', ratePct: 9, adjust: 'emi' }],
       }),
-    ).toBe('₹5 lakh once to lower the EMI, EMI up 5% a year, 1 rate change');
+    ).toBe('₹5\u00a0lakh once to lower the EMI, EMI up 5% a year, 1 rate change');
     expect(describePlan({ ...defaults, prepayments: [] })).toBe('No extra payments');
   });
 });

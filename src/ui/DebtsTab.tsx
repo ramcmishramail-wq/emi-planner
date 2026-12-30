@@ -7,6 +7,8 @@ import { LineChart } from './charts.tsx';
 import { NameField, NumberField, Stat } from './fields.tsx';
 import { elapsedTicks } from './ticks.ts';
 
+const closing = (month = 0): string => (month === 0 ? 'Nothing owed' : duration(month));
+
 export function DebtsTab({ state, update }: TabProps) {
   const { extra, list } = state.debts;
   const setList = (change: (list: DebtState[]) => DebtState[]): void =>
@@ -180,7 +182,7 @@ export function DebtsTab({ state, update }: TabProps) {
             <section className="card">
               <h2>When each debt closes</h2>
               <div className="scroll" tabIndex={0} role="region" aria-label="Closing dates">
-                <table className="wrap">
+                <table className="wrap words">
                   <thead>
                     <tr>
                       <th scope="col">Debt</th>
@@ -192,8 +194,8 @@ export function DebtsTab({ state, update }: TabProps) {
                     {list.map((debt, i) => (
                       <tr key={i}>
                         <th scope="row">{debt.name || `Debt ${i + 1}`}</th>
-                        <td>{duration(byRate.closedIn[i] ?? 0)}</td>
-                        <td>{duration(bySize.closedIn[i] ?? 0)}</td>
+                        <td>{closing(byRate.closedIn[i])}</td>
+                        <td>{closing(bySize.closedIn[i])}</td>
                       </tr>
                     ))}
                     <tr>

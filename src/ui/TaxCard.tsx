@@ -168,7 +168,7 @@ export function TaxCard(
                     other income each year. The rest can be used against rent for{' '}
                     {TAX_LIMITS.lossYears} years.
                   </li>
-                  <li>New regime: a loss cannot reduce other income, and is treated as lost.</li>
+                  <li>New regime: a loss cannot reduce other income, or be used in later years.</li>
                 </>
               ) : (
                 <li>
@@ -184,6 +184,8 @@ export function TaxCard(
                 <li>
                   Interest from the years before the home is ready is claimed in five equal parts
                   from the year you get it. Principal repaid in those years is not counted.
+                  {!tax.rentedOut &&
+                    ` If the home takes more than five years, the limit on interest falls to ${inrShort(TAX_LIMITS.interestLate)}.`}
                 </li>
               )}
               <li>Sections are from the Income-tax Act, 2025.</li>

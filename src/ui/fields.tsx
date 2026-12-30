@@ -42,7 +42,8 @@ export function NumberField(props: NumberFieldProps) {
         <input
           id={id}
           type="text"
-          inputMode="decimal"
+          // The number pad of an iPhone has no minus sign.
+          inputMode={min < 0 ? 'text' : 'decimal'}
           autoComplete="off"
           value={typed ?? grouped.format(value)}
           aria-invalid={error !== null}

@@ -30,7 +30,7 @@ import { defaultState } from '../src/state/planner.ts';
 const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
   .replace(/^> ?/gm, '')
   .replace(/\s+/g, ' ');
-const says = (text: string): void => expect(doc).toContain(text);
+const says = (text: string): void => expect(doc).toContain(text.replace(/\s/g, ' '));
 /** To the paisa, for the figures that need it. */
 const exact = (paise: number): string =>
   `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2 }).format(paise / 100)}`;
@@ -78,7 +78,7 @@ describe('the examples in docs/method.md', () => {
       `${s.months} months`,
       inrShort(s.totalInterest),
     ];
-    expect(doc.replace(/ *\| */g, '|')).toContain(`|${cells.join('|')}|`);
+    expect(doc.replace(/ *\| */g, '|')).toContain(`|${cells.join('|')}|`.replace(/\s/g, ' '));
   });
 
   it('a rate the old EMI cannot cover', () => {
