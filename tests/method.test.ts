@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSchedule,
   chargedRates,
+  cheaper,
   checkInterest,
   compareLenders,
   costPct,
@@ -11,9 +12,14 @@ import {
   educationTax,
   evaluateOffer,
   flatToReducingPct,
+  goldPlan,
+  goldValue,
+  grown,
+  ifPriceFalls,
   MINIMUMS,
   monthlyInterest,
   monthsFor,
+  mostOn,
   noCostEmi,
   paymentNow,
   planDebts,
@@ -36,7 +42,7 @@ import {
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
 import { duration, inr, inrShort, pct } from '../src/state/format.ts';
-import { defaultState, toEducation } from '../src/state/planner.ts';
+import { defaultState, toEducation, toGold } from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
 const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
@@ -265,6 +271,40 @@ describe('the examples in docs/method.md', () => {
     );
     says(`In each of the next two, it is ${year(2, 'helped')} and ${year(2, 'paid')}`);
     expect([year(3, 'helped'), year(3, 'paid')]).toEqual([year(2, 'helped'), year(2, 'paid')]);
+  });
+
+  it('a gold loan, which is also what the planner opens with', () => {
+    const { gold, loan, terms } = toGold(defaultState(new Date()).gold);
+    const value = goldValue(gold);
+    const [end, emi] = [goldPlan(loan, terms('end')), goldPlan(loan, terms('emi'))];
+    const room = (floor = 0): string => pct(Math.floor((1 - floor / value) * 1000) / 10, 1);
+    says(`${gold.grams} grams of ${gold.carats} carat count as ${inr(value)}`);
+    says(`24-carat gold costs ${inr(gold.price)} a gram`);
+    says(`At ${pct(terms('end').annualRatePct)} for a year, the most a lender can give you is`);
+    says(`is ${inr(mostOn(value, terms('end')))} if you repay all of it at the end`);
+    says(`and ${inr(mostOn(value, terms('interest')))} if you pay the interest every month`);
+    says(`You borrow ${inrShort(loan)} and repay ${inr(end.payments.at(-1) ?? 0)} at the end`);
+    says(`The price can fall by ${room(end.floors[0])} before`);
+    const { payBack, addGrams } = ifPriceFalls(gold, loan, terms('end'), 30);
+    says(`After a fall of 30%, it can ask for ${inr(payBack)}, or for ${addGrams} grams`);
+    says(`had borrowed ${inr(mostOn(goldValue(cheaper(gold, 30)), terms('end')))} or less`);
+    says(`With EMIs of ${inr(emi.payments[0] ?? 0)} instead`);
+    says(
+      `by ${room(emi.floors[0])} in the first month and by ${room(emi.floors.at(-1))} in the last`,
+    );
+  });
+
+  it('the gold loan worked out by Vinod Kothari Consultants', () => {
+    const gold = { grams: 100, carats: 24, price: toPaise(10_000) } as const;
+    const terms = { way: 'end', annualRatePct: 14, months: 12, limitPct: 85 } as const;
+    says(`a loan at ${pct(terms.annualRatePct)} on gold worth ${inrShort(goldValue(gold))}`);
+    const most = mostOn(goldValue(gold), terms);
+    says(`It can be ${inr(most)} for 12 months`);
+    const owed = grown(most, terms.annualRatePct, 6);
+    const { payBack, addGrams } = ifPriceFalls(gold, owed, { ...terms, months: 6 }, 10);
+    says(`the borrower has to pay ${inr(payBack)}, or pledge gold worth ₹1 lakh`);
+    expect(Math.round(addGrams * 9_000)).toBeGreaterThanOrEqual(1_00_000);
+    expect(Math.round((addGrams - 0.01) * 9_000)).toBeLessThanOrEqual(1_00_000);
   });
 
   it('rent or buy, which is also what the planner opens with', () => {

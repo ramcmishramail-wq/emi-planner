@@ -3,6 +3,7 @@ import {
   addMonths,
   affordability,
   announcedRates,
+  aprPct,
   buildSchedule,
   ceilToRupee,
   chargedRates,
@@ -14,8 +15,13 @@ import {
   evaluateOffer,
   compareLenders,
   evaluateTransfer,
+  goldPlan,
+  goldValue,
+  ifPriceFalls,
   monthsFor,
+  mostOn,
   noCostEmi,
+  percentOf,
   planDebts,
   prepayOrInvest,
   readStatement,
@@ -24,9 +30,12 @@ import {
   taxByYear,
   waysToFirstEmi,
   type Adjust,
+  type Carats,
   type ConstructionMode,
   type DebtOrder,
   type EducationLoan,
+  type Gold,
+  type GoldTerms,
   type Loan,
   type PlanOptions,
   type RateAdjust,
@@ -188,6 +197,32 @@ describe('the engine agrees with a separate implementation', () => {
         tax,
       );
     }
+  });
+
+  it.each(reference.golds.map((c, i) => [i, c] as const))('gold %i', (_, c) => {
+    const { input, expect: want } = c;
+    const { loan } = input;
+    const gold: Gold = { grams: input.grams, carats: input.carats as Carats, price: input.price };
+    const terms: GoldTerms = {
+      way: input.way as GoldTerms['way'],
+      annualRatePct: input.rate,
+      months: input.months,
+      limitPct: input.limit,
+    };
+    const value = goldValue(gold);
+    const { payments, interest, floors } = goldPlan(loan, terms);
+    const { payBack, addGrams } = ifPriceFalls(gold, loan, terms, input.fall);
+    const { apr, ...exact } = want;
+    expect({
+      value,
+      most: mostOn(value, terms),
+      paid: loan + interest,
+      first: payments[0],
+      floors: [floors[0], floors.at(-1), floors.reduce((a, b) => a + b, 0)],
+      payBack,
+      add: Math.round(addGrams * 100),
+    }).toEqual(exact);
+    sameRate(aprPct(loan - input.fee - percentOf(input.fee, 18), payments), apr);
   });
 
   it.each(reference.homes.map((c, i) => [i, c] as const))('home %i', (_, c) => {

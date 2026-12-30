@@ -9,6 +9,7 @@ const TOOLS = [
   'Compare loans',
   'No-cost EMI',
   'Education loan',
+  'Gold loan',
   'Afford a home',
   'Rent or buy',
   'Home being built',
@@ -610,6 +611,40 @@ test('interest paid while studying uses up the tax years', async ({ page }) => {
   await card.getByLabel('Tax regime of whoever pays').selectOption('Old regime');
   await expect(card).toContainText('only for 8 tax years');
   await expect(card).toContainText('paying the interest all at the end saves you the most');
+});
+
+test('a gold loan shows what the gold can carry, and what a fall in its price asks for', async ({
+  page,
+}) => {
+  await goTo(page, 'Gold loan');
+  await expect(result(page)).toContainText('The most a lender can give you₹2,20,249');
+  await expect(result(page)).toContainText('The price can fall by9.1%');
+  await expect(page.getByText('you can get ₹21,052 more on the same gold.')).toBeVisible();
+  const falls = page.getByRole('region', { name: 'If the price of gold falls' });
+  await expect(falls.getByRole('row', { name: /^30%/ })).toContainText('₹45,8267.44 g more');
+  await expect(page.getByText('Borrow ₹1,54,174 or less')).toBeVisible();
+
+  await page.getByLabel('How you repay').selectOption('interest');
+  await expect(result(page)).toContainText('You pay a month₹1,667and ₹2\u00a0lakh after 1 year');
+  await expect(falls.getByRole('row', { name: /^10%/ })).toContainText('Nothing');
+  await page.getByLabel('Loan amount, or what you still owe').fill('3 lakh');
+  await expect(result(page)).toContainText('is over the limit for this gold');
+  await expect(result(page)).toContainText('pay back ₹58,699, or to pledge 8.03 g more');
+});
+
+test('a gold loan with nothing to pay until the end runs for a year at most', async ({ page }) => {
+  await goTo(page, 'Gold loan');
+  const months = page.getByLabel('Months until it is repaid');
+  const ways = page.getByRole('region', { name: 'Ways to repay' });
+  await months.fill('18');
+  await expect(page.getByText('Enter 1 to 12')).toBeVisible();
+  await page.getByLabel('How you repay').selectOption('EMIs');
+  await months.fill('36');
+  await expect(result(page)).toContainText('for 3 years');
+  await expect(ways.getByRole('row', { name: /^All at the end/ })).toHaveCount(0);
+  await page.getByLabel('How you repay').selectOption('All at the end');
+  await expect(months).toHaveValue('12');
+  await expect(ways.getByRole('row', { name: /^All at the end/ })).toBeVisible();
 });
 
 test('stages with decimals can add up to exactly 100%', async ({ page }) => {

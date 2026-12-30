@@ -366,6 +366,73 @@ def education(case):
     return ways
 
 
+HALLMARK = {24: 1000, 22: 916, 20: 833, 18: 750, 14: 585}
+
+
+def gold(case):
+    """A loan against gold: what the gold can carry, what the loan costs, and what a fall asks for."""
+    rate, at_end = case["rate"], case["way"] == "end"
+    bands = [(250_000_00, 85), (5 * LAKH, 80), (None, 75)]
+
+    def share(rbi):
+        return min(exact(case["limit"]), Fraction(rbi)) / 100
+
+    def limit(size):
+        return next(share(rbi) for top, rbi in bands if top is None or size <= top)
+
+    def due(owed, months):
+        for _ in range(months):
+            owed += paise(owed * monthly(rate))
+        return owed
+
+    def needs(owed, left):
+        """Least value of the gold, in whole paise."""
+        counts = due(owed, left if at_end else 1)
+        return ceil(counts / limit(counts if at_end else owed))
+
+    def most(value, left):
+        """A formula says where to look in each band. Rounding can move it by a rupee or two."""
+        grows = (1 + monthly(rate)) ** (left if at_end else 1)
+        found = [0]
+        for top, rbi in bands:
+            fits, top = value * share(rbi), top or value
+            guess = min(fits, top) / grows if at_end else min(fits / grows, top)
+            loan = (floor(guess / 100) + 3) * 100
+            while loan > 0 and needs(loan, left) > value:
+                loan -= 100
+            found.append(loan)
+        return max(found)
+
+    loan, months = case["loan"], case["months"]
+    pure = Fraction(HALLMARK[case["carats"]], 1000)
+    value = paise(exact(case["grams"]) * pure * case["price"])
+    if at_end:
+        paid = [0] * (months - 1) + [due(loan, months)]
+        owed = [due(loan, n) for n in range(months)]
+    elif case["way"] == "interest":
+        interest = due(loan, 1) - loan
+        paid = [interest] * (months - 1) + [interest + loan]
+        owed = [loan] * months
+    else:
+        paid, balances = repay(loan, rate, months)
+        owed = [loan, *balances[:-1]]
+    floors = [needs(amount, months - n) for n, amount in enumerate(owed)]
+    price = paise(case["price"] * (100 - exact(case["fall"])) / 100)
+    cheaper = paise(exact(case["grams"]) * pure * price)
+    missing = max(0, floors[0] - cheaper)
+    fees = case["fee"] + paise(case["fee"] * exact(0.18))
+    return {
+        "value": value,
+        "most": most(value, months),
+        "paid": sum(paid),
+        "first": paid[0],
+        "floors": [floors[0], floors[-1], sum(floors)],
+        "payBack": max(0, loan - most(cheaper, months)),
+        "add": ceil(missing / (pure * price) * 100),
+        "apr": apr(loan - fees, paid),
+    }
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -1236,6 +1303,75 @@ def study_loans(rng):
         yield "educations", {**usual, **change}
 
 
+def gold_loans(rng):
+    """Loans against gold: 50 random, 30 unusual."""
+    for _ in range(50):
+        way = rng.choice(["end", "end", "interest", "emi"])
+        grams = rng.randrange(500, 20_000) / 100
+        carats = rng.choice([24, 22, 22, 20, 18, 14])
+        price = rng.randrange(8_000, 18_000) * 100
+        worth = grams * HALLMARK[carats] / 1000 * price
+        yield "golds", {
+            "grams": grams,
+            "carats": carats,
+            "price": price,
+            "loan": max(1_000, round(worth * rng.uniform(0.3, 0.9) / 100)) * 100,
+            "way": way,
+            "rate": rng.randrange(8 * 20, 28 * 20) / 20,
+            "months": rng.randrange(1, 13) if way == "end" else rng.randrange(1, 43),
+            "limit": rng.choice([85, 85, 85, 75, 70, 65.5]),
+            "fee": rng.randrange(0, 3_000) * 100,
+            "fall": rng.randrange(0, 50),
+        }
+    usual = {
+        "grams": 25,
+        "carats": 22,
+        "price": 12_500_00,
+        "loan": 2 * LAKH,
+        "way": "end",
+        "rate": 10,
+        "months": 12,
+        "limit": 85,
+        "fee": 500_00,
+        "fall": 30,
+    }
+    for change in [
+        {},
+        {"way": "interest"},
+        {"way": "emi"},
+        {"rate": 0},
+        {"rate": 0, "way": "interest"},
+        {"rate": 0, "way": "emi", "loan": 2_00_001_00},
+        {"rate": 60},
+        {"rate": 60, "way": "interest", "months": 60},
+        {"rate": 60, "way": "emi", "months": 60},
+        {"months": 1},
+        {"months": 1, "way": "interest"},
+        {"months": 1, "way": "emi"},
+        # Gold on which the most is at the edge of a limit, or just over it.
+        {"grams": 100, "carats": 24, "price": 2_941_17, "rate": 0, "loan": 2_50_000_00},
+        {"grams": 100, "carats": 24, "price": 2_941_18, "rate": 0, "loan": 2_50_000_00},
+        {"grams": 100, "carats": 24, "price": 3_125_00, "rate": 0, "loan": 2_50_001_00},
+        {"grams": 100, "carats": 24, "price": 3_125_01, "way": "emi", "loan": 2_50_000_00},
+        {"grams": 100, "carats": 24, "price": 6_250_00, "rate": 0, "way": "emi", "loan": 5_00_000_00},
+        {"grams": 100, "carats": 24, "price": 6_400_00, "rate": 0, "way": "interest", "loan": 5_00_001_00},
+        {"grams": 100, "carats": 24, "price": 7_000_00, "loan": 5_00_000_00},
+        # The loan is under a limit, but not with its interest.
+        {"loan": 2_40_000_00, "grams": 40},
+        {"loan": 2_40_000_00, "grams": 40, "way": "interest"},
+        {"loan": 4_90_000_00, "grams": 80, "fall": 0},
+        {"limit": 10},
+        {"limit": 74.25, "way": "emi", "months": 36},
+        {"loan": SMALLEST, "grams": 0.1, "carats": 14, "price": 100_00, "fee": 5_000_00},
+        {"loan": SMALLEST, "fall": 0},
+        {"loan": LARGEST},
+        {"loan": 35 * CRORE, "grams": 5_000, "carats": 24, "price": LAKH, "way": "interest"},
+        {"fall": 99.99},
+        {"fee": 1_69_492_00, "rate": 24},
+    ]:
+        yield "golds", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1280,6 +1416,7 @@ SOLVE = {
     "cards": card_emi,
     "statements": check_interest,
     "educations": education,
+    "golds": gold,
 }
 
 
@@ -1287,7 +1424,12 @@ def cases():
     out = {name: [] for name in SOLVE}
     rng = random.Random(20261230)
     for name, case in chain(
-        everyday(rng), unusual(), credit_cards(rng), offers_of_a_lower_rate(rng), study_loans(rng)
+        everyday(rng),
+        unusual(),
+        credit_cards(rng),
+        offers_of_a_lower_rate(rng),
+        study_loans(rng),
+        gold_loans(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out

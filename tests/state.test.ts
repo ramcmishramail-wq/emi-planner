@@ -22,6 +22,7 @@ import {
   toDebt,
   toEducation,
   toEngine,
+  toGold,
   toTax,
 } from '../src/state/planner.ts';
 
@@ -250,6 +251,41 @@ describe('an education loan', () => {
       cutLasts: 'yes',
     };
     expect(sanitize({ education: broken }, defaults).education).toEqual(defaults.education);
+  });
+});
+
+describe('a gold loan', () => {
+  it('has one rate if you pay every month, and another if you pay at the end', () => {
+    const { gold, loan, fees, terms } = toGold({ ...defaults.gold, ratePct: 9.9, endRatePct: 24 });
+    expect(gold).toEqual({ grams: 25, carats: 22, price: 12_500_00 });
+    expect([loan, fees]).toEqual([2_00_000_00, 590_00]);
+    expect(terms('emi')).toEqual({ way: 'emi', annualRatePct: 9.9, months: 12, limitPct: 85 });
+    expect([terms('interest').annualRatePct, terms('end').annualRatePct]).toEqual([9.9, 24]);
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine = { ...defaults.gold, carats: 18 as const, way: 'emi' as const, months: 36 };
+    const link = encodeState({ ...defaults, gold: mine });
+    expect(decodeState(link, defaults)?.gold).toEqual(mine);
+    const broken = {
+      weight: 0,
+      carats: 23,
+      price: 'high',
+      amount: 5,
+      way: 'never',
+      months: 2.5,
+      ratePct: 61,
+      endRatePct: -1,
+      fee: null,
+      limitPct: 90,
+    };
+    expect(sanitize({ gold: broken }, defaults).gold).toEqual(defaults.gold);
+  });
+
+  it('runs for 12 months at most with nothing to pay until the end', () => {
+    const months = (way: string): number =>
+      sanitize({ gold: { ...defaults.gold, way, months: 24 } }, defaults).gold.months;
+    expect(['end', 'interest', 'emi'].map(months)).toEqual([12, 24, 24]);
   });
 });
 

@@ -120,22 +120,26 @@ describe('the government’s help', () => {
 });
 
 describe('any education loan', () => {
-  it('ends at zero, on time, with exact books', () => {
-    fc.assert(
+  it('ends at zero, on time, with exact books', async () => {
+    await fc.assert(
       fc.property(anyLoan, anyPayment, (loan, early) => {
         const plan = educationLoan(loan, early);
         const before = loan.courseMonths + loan.breakMonths;
         const lent = loan.releases.reduce((t, r) => t + r.amount, 0);
         let balance = 0;
-        plan.rows.forEach((row, i) => {
-          expect(row.date).toBe(addMonths(loan.start, i + 1));
-          expect(row.closing).toBe(balance + row.released + row.interest - row.helped - row.paid);
-          expect(row.closing).toBeGreaterThanOrEqual(0);
-          expect(row.helped).toBeLessThanOrEqual(row.interest);
-          expect(row.interestPaid).toBeLessThanOrEqual(row.paid);
+        const wrong = plan.rows.filter((row, i) => {
+          const opening = balance;
           balance = row.closing;
-          if (i === before - 1) expect(balance).toBe(plan.owed);
+          return (
+            row.date !== addMonths(loan.start, i + 1) ||
+            row.closing !== opening + row.released + row.interest - row.helped - row.paid ||
+            row.closing < 0 ||
+            row.helped > row.interest ||
+            row.interestPaid > row.paid ||
+            (i === before - 1 && row.closing !== plan.owed)
+          );
         });
+        expect(wrong).toEqual([]);
         expect(balance).toBe(0);
         expect(plan.rows.length).toBeLessThanOrEqual(before + loan.months);
         expect(total(plan.rows, 'paid')).toBe(lent + plan.totalInterest);
@@ -145,8 +149,8 @@ describe('any education loan', () => {
     );
   });
 
-  it('gains nothing from interest paid before the end, if the lender charges simple interest', () => {
-    fc.assert(
+  it('gains nothing from interest paid before the end, if the lender charges simple interest', async () => {
+    await fc.assert(
       fc.property(anyLoan, (loan) => {
         const simple = { ...loan, adds: 'once' as const };
         const monthly = educationLoan(simple, 'interest');
@@ -157,8 +161,8 @@ describe('any education loan', () => {
     );
   });
 
-  it('never costs less where interest is charged on unpaid interest', () => {
-    fc.assert(
+  it('never costs less where interest is charged on unpaid interest', async () => {
+    await fc.assert(
       fc.property(anyLoan, (loan) => {
         const [simple, compound] = (['once', 'monthly'] as const).map((adds) =>
           educationLoan({ ...loan, adds }),

@@ -3,21 +3,28 @@ import {
   announcedRates,
   emiFor,
   equalReleases,
+  FINENESS,
   firstMargin,
   isMonth,
   likelyRate,
+  LONGEST_BULLET,
   MINIMUMS,
   monthsBetween,
   monthsFor,
+  percentOf,
   repoLinked,
   REPO_CHANGES,
   toPaise,
   type Adjust,
   type AgreedRate,
+  type Carats,
   type Charged,
   type ConstructionLoan,
   type Debt,
   type EducationLoan,
+  type Gold,
+  type GoldTerms,
+  type GoldWay,
   type Loan,
   type MinimumId,
   type Paise,
@@ -108,6 +115,22 @@ export interface PlannerState extends LoanPlan {
     regime: 'old' | 'new';
     taxPct: number;
   };
+  gold: {
+    /** Of gold alone, in grams. */
+    weight: number;
+    carats: Carats;
+    /** Of a gram of 24-carat gold. */
+    price: number;
+    amount: number;
+    way: GoldWay;
+    months: number;
+    /** With interest or an EMI paid every month, and with nothing to pay until the end. */
+    ratePct: number;
+    endRatePct: number;
+    fee: number;
+    /** The lender's own limit, as a share of the value. */
+    limitPct: number;
+  };
   transfer: {
     outstanding: number;
     currentRatePct: number;
@@ -189,6 +212,8 @@ export const GST_PCT = 18;
 
 const isMinimum = (value: unknown): value is MinimumId =>
   typeof value === 'number' && Object.hasOwn(MINIMUMS, value);
+const isCarats = (value: unknown): value is Carats =>
+  typeof value === 'number' && Object.hasOwn(FINENESS, value);
 
 export const LIMITS = {
   amount: { min: 1_000, max: 100_00_00_000 },
@@ -205,6 +230,10 @@ export const LIMITS = {
   years: { min: 1, max: 40 },
   courseMonths: { min: 1, max: 120 },
   breakMonths: { min: 0, max: 24 },
+  grams: { min: 0.1, max: 5_000 },
+  goldPrice: { min: 100, max: 1e5 },
+  goldMonths: { min: 1, max: 60 },
+  goldLimitPct: { min: 10, max: 85 },
 } as const;
 
 export const MAX_LIST = 12;
@@ -305,6 +334,18 @@ export function defaultState(today: Date): PlannerState {
       savingsPct: 6,
       regime: 'new',
       taxPct: 31.2,
+    },
+    gold: {
+      weight: 25,
+      carats: 22,
+      price: 12_500,
+      amount: 2_00_000,
+      way: 'end',
+      months: 12,
+      ratePct: 10,
+      endRatePct: 10,
+      fee: 500,
+      limitPct: 85,
     },
     transfer: {
       outstanding: 40_00_000,
@@ -430,6 +471,26 @@ function sanitizeEducation(e: Bag, d: PlannerState['education']): PlannerState['
   };
 }
 
+/** Longest that a gold loan can run, if it is repaid in this way. */
+export const longestGold = (way: GoldWay): number =>
+  way === 'end' ? LONGEST_BULLET : LIMITS.goldMonths.max;
+
+function sanitizeGold(g: Bag, d: PlannerState['gold']): PlannerState['gold'] {
+  const way = g.way === 'interest' || g.way === 'emi' ? g.way : 'end';
+  return {
+    weight: num(g.weight, LIMITS.grams, d.weight),
+    carats: isCarats(g.carats) ? g.carats : d.carats,
+    price: num(g.price, LIMITS.goldPrice, d.price),
+    amount: num(g.amount, LIMITS.amount, d.amount),
+    way,
+    months: int(g.months, { min: 1, max: longestGold(way) }, d.months),
+    ratePct: num(g.ratePct, LIMITS.rate, d.ratePct),
+    endRatePct: num(g.endRatePct, LIMITS.rate, d.endRatePct),
+    fee: num(g.fee, LIMITS.money, d.fee),
+    limitPct: num(g.limitPct, LIMITS.goldLimitPct, d.limitPct),
+  };
+}
+
 /**
  * Rebuilds a state from untrusted data: a shared link, or storage written by an
  * older version. Any field that is missing or out of range falls back to its default.
@@ -529,6 +590,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
       fee: num(noCost.fee, LIMITS.money, d.noCost.fee),
     },
     education: sanitizeEducation(bag(s.education), d.education),
+    gold: sanitizeGold(bag(s.gold), d.gold),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     afford: {
       income: num(afford.income, LIMITS.money, d.afford.income),
@@ -703,6 +765,26 @@ export function toEducation(e: PlannerState['education']): {
       cutLasts: e.cutLasts,
       savingsPct: e.savingsPct,
     },
+  };
+}
+
+export function toGold(g: PlannerState['gold']): {
+  gold: Gold;
+  loan: Paise;
+  fees: Paise;
+  terms: (way: GoldWay) => GoldTerms;
+} {
+  const fee = toPaise(g.fee);
+  return {
+    gold: { grams: g.weight, carats: g.carats, price: toPaise(g.price) },
+    loan: toPaise(g.amount),
+    fees: fee + percentOf(fee, GST_PCT),
+    terms: (way) => ({
+      way,
+      annualRatePct: way === 'end' ? g.endRatePct : g.ratePct,
+      months: g.months,
+      limitPct: g.limitPct,
+    }),
   };
 }
 

@@ -9,6 +9,12 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   {
+    // A test that forgets to wait for its result would pass whatever happens.
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: { parserOptions: { projectService: true } },
+    rules: { '@typescript-eslint/no-floating-promises': 'error' },
+  },
+  {
     // The engine must stay free of the UI, so that it can be tested and reused alone.
     files: ['src/engine/**'],
     rules: {

@@ -1,5 +1,14 @@
 # Changes
 
+## 2.0.0
+
+### Added
+
+- Gold loan: the most a lender can give you on your gold, under the RBI's limits in force since April 2026. It can lend 85% of what the gold is worth if the loan is ₹2.5 lakh or less, 80% up to ₹5 lakh, and 75% above that.
+- It compares repaying all at the end, paying the interest every month, and EMIs. With nothing to pay until the end, the interest counts towards the limit, so you get less for the same gold.
+- It shows how far the price of gold can fall before your lender can ask for more, and what it can then ask for, in money or in gold. It also gives the amount that is safe from a fall of 30%, which is about how far gold fell in 2026.
+- It lists your rights: how the gold is tested, when you get it back, and what has to happen before an auction.
+
 ## 1.9.0
 
 ### Added

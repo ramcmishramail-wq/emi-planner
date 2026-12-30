@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 800 cases: 450 random ones, and 350 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 880 cases: 500 random ones, and 380 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -17,6 +17,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Several debts](#several-debts)
 - [Credit cards](#credit-cards)
 - [Education loans](#education-loans)
+- [Gold loans](#gold-loans)
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
@@ -224,6 +225,32 @@ If you pay something, it covers the unpaid interest first, and what is left over
 **Tax.** In the old regime, all the interest you pay comes off your income, for eight tax years. They start with the first year in which you pay any. Only interest that is paid as interest counts here. What has joined the loan is repaid as part of the loan, so it is left out.
 
 > **Example.** For a course that starts in August 2027, and at a tax rate of 31.2%, that loan saves ₹2.55 lakh of tax. Paying the interest every month brings it down to ₹2.09 lakh, because five of the eight years are over before the first EMI. Paying it all at the end brings it up to ₹3.16 lakh.
+
+## Gold loans
+
+**What the gold is worth.** A lender counts only the gold, without stones, at the purity of its hallmark. 22 carat is 91.6% gold, so a gram counts as 91.6% of the price of 24-carat gold. For 20 carat it is 83.3%, for 18 it is 75%, and for 14 it is 58.5%. You put in the price: lenders have to use yesterday's closing rate, or the average of the last 30 days if that is lower. The weight counts to a hundredth of a gram.
+
+**The limit.** The RBI lets a lender lend up to 85% of that value if the loan is ₹2.5 lakh or less, 80% up to ₹5 lakh, and 75% above that. A lender can set a lower limit of its own, which is used to two decimals. What counts towards the limit depends on how you repay:
+
+- **All at the end.** Everything due on the last day counts from the first day on, with its interest. Its size decides which of the three limits applies. A loan like this can run for 12 months at most.
+- **Interest every month, or EMIs.** What you owe just before the next payment counts: the loan, and a month's interest on it. The loan alone decides which limit applies.
+
+The most a lender can give you is the largest loan that fits, in whole rupees.
+
+**Interest** is added to what you owe every month. If you pay nothing until the end, the next month's interest is charged on it too.
+
+**If the price falls.** The loan has to stay within its limit on every day it runs, at that day's price. If it no longer does, your lender can ask for one of two things:
+
+- **Money**: what you owe, less the most that anyone could owe on the same gold at the new price.
+- **More gold**: the value that is missing, in the same kind of gold at the new price, rounded up to a hundredth of a gram.
+
+How far the price can fall is the part of the gold's value that the loan doesn't need, rounded down to a tenth of a percent. With EMIs it grows every month.
+
+> **Example.** 25 grams of 22 carat count as ₹2,86,250 when 24-carat gold costs ₹12,500 a gram. At 10% for a year, the most a lender can give you is ₹2,20,249 if you repay all of it at the end, and ₹2,41,301 if you pay the interest every month.
+>
+> You borrow ₹2 lakh and repay ₹2,20,943 at the end. The price can fall by 9.1% before your lender can ask for more. After a fall of 30%, it can ask for ₹45,826, or for 7.44 grams of the same gold. If you had borrowed ₹1,54,174 or less, it could ask for nothing. With EMIs of ₹17,584 instead, the price can fall by 17.1% in the first month and by 92.7% in the last.
+>
+> The advisers Vinod Kothari Consultants [work out](https://vinodkothari.com/2026/12/margin-calls-on-gold-loans-should-lenders-predict-the-fall-or-wait-for-an-actual-breach/) a loan at 14% on gold worth ₹10 lakh, with a limit of 75% and nothing to pay until the end. It can be ₹6,52,547 for 12 months. If the price falls by 10% after six months, the borrower has to pay ₹69,958, or pledge gold worth ₹1 lakh. The planner gets the same.
 
 ## Homes under construction
 

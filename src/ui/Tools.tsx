@@ -8,6 +8,7 @@ export type ToolId =
   | 'compare'
   | 'no-cost'
   | 'education'
+  | 'gold'
   | 'afford'
   | 'rent'
   | 'build';
@@ -49,6 +50,11 @@ const GROUPS: readonly { name: string; tools: readonly Tool[] }[] = [
         id: 'education',
         name: 'Education loan',
         about: 'See what you will owe after the course, and how to owe less.',
+      },
+      {
+        id: 'gold',
+        name: 'Gold loan',
+        about: 'See how much you can get, and how far the price of gold can fall.',
       },
     ],
   },
