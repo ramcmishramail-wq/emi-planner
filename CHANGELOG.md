@@ -1,5 +1,31 @@
 # Changes
 
+## 1.6.0
+
+Every rule was read again in the text of the RBI and of the Income-tax Act, and every calculation was tried on 279 unusual loans.
+
+### Added
+
+- Finish by a date: the 30 days a lender has to return your property papers, and what it owes you after that.
+- Check statement: which statement to ask your bank for, and the RBI's ban on charging whole months for part of one.
+- Amounts can be typed as `Rs. 50,000/-`, `INR 50,000` or `50 thousand`.
+
+### Changed
+
+- "If your rate changed today" shows a tenure past 30 years as "Over 30 years", because there the EMI has to rise as well.
+- A printed page keeps the figures you entered, the years of the schedule and the colours of the charts. It is black on white in dark mode too.
+- Most tables fit a small phone without scrolling sideways, and a figure is no longer parted from its unit.
+- The README cites the RBI and the Income Tax Department in place of five second-hand sources.
+
+### Fixed
+
+- The note on prepayment charges spoke only of loans from 2026. An older rule covers floating-rate loans from before that.
+- The note on complaints left out the deadline, which is 90 days.
+- GST on a fee could be a paisa off, because it was worked out before the fee was rounded.
+- A debt with nothing owed was said to close in a month, and a transfer that changes nothing to cost ₹0.
+- Construction stages with decimals could be said to add up to 100.00000000000001%.
+- An iPhone showed no minus sign for the fields that take one.
+
 ## 1.5.0
 
 ### Added

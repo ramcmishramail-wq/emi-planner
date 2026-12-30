@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 330 random cases.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 609 cases: 330 random ones, and 279 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -64,7 +64,7 @@ When the rate changes, you choose what moves:
 - **Tenure.** The EMI stays, and the months needed are worked out again.
 - **Half in each.** The EMI moves half of the way, and the tenure takes the rest.
 
-A tenure can't grow past 30 years in all, or past the original tenure if that was longer. If the old EMI can't close the loan by then, or can't even cover the interest, the EMI goes up to what is needed. So the balance never grows.
+A tenure can't grow past 30 years from the next EMI, or past the time left if that is longer. If the old EMI can't close the loan by then, or can't even cover the interest, the EMI goes up to what is needed. So the balance never grows.
 
 > **Example.** The rate goes from 8.5% to 9% after a year.
 >
@@ -92,7 +92,7 @@ Kept plans are compared by what each loan costs, its interest plus any prepaymen
 
 ## Replaying the RBI's rate changes
 
-The planner holds every change in the repo rate since March 2010, taken from [this list](https://krore.in/blog/repo-rate-history-india-every-rbi-change-since-2001-tested) and compared with [a second one](https://helloaccounting.in/rbi-rates/repo-rate-history). To add a new change, put one line in [`src/engine/repo.ts`](../src/engine/repo.ts).
+The planner holds every change in the repo rate since March 2010. Each one has been checked against the RBI's own publications: the [Handbook of Statistics](https://rbi.org.in/Scripts/PublicationsView.aspx?id=23217) to February 2025, the [Annual Report](https://rbi.org.in/scripts/AnnualReportPublications.aspx?Id=1473) for the rest of 2025, and the [October](https://rbi.org.in/Scripts/BS_ViewBulletin.aspx?Id=24511) and [December](https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116) policies for 2026. To add a new change, put one line in [`src/engine/repo.ts`](../src/engine/repo.ts).
 
 The first month of the chosen period lines up with your next EMI. From there your rate moves by as many points as the repo rate did, and never below zero. A change reaches the loan at the first reset after the month the RBI made it in. Resets come every month or every three months, counted from your next EMI. Changes that fall before the same reset count as one.
 
@@ -124,7 +124,7 @@ If you don't know the margin, it is taken from the first month in which the repo
 
 ## APR and flat rates
 
-The APR is the reducing-balance rate at which the instalments repay the money you actually receive, after fees. As in the RBI's Key Facts Statement, it is the monthly rate times 12, not compounded. GST of 18% is added to percentage fees.
+The APR is the reducing-balance rate at which the instalments repay the money you actually receive, after fees. As in the RBI's Key Facts Statement, it is the monthly rate times 12, not compounded. A percentage fee is rounded first, and 18% GST on it is added.
 
 A flat rate charges interest on the original loan for the whole tenure. The planner finds the reducing-balance rate with the same EMI.
 
@@ -182,7 +182,7 @@ Your savings must cover the down payment and the stamp duty. With savings $S$, d
 
 $$\frac{c \, S}{1 + d - c}$$
 
-The ceiling depends on the size of the loan: 90% up to ₹30 lakh, 80% up to ₹75 lakh and 75% above that. So each band is worked out in turn, and an answer only counts inside its own band.
+The ceiling depends on the size of the loan: 90% up to ₹30 lakh, 80% up to ₹75 lakh and 75% above that. So each band is worked out in turn, and an answer only counts inside its own band. Stamp duty can't be borrowed. The RBI makes an exception for homes of up to ₹10 lakh, which the planner leaves out.
 
 ## Rent or buy
 
@@ -209,6 +209,6 @@ The tax saved is the tax due without the loan, less the tax due with it. It is w
 
 **A home you live in.** In the old regime, interest up to ₹2 lakh a year and principal up to ₹1.5 lakh come off your income. The principal limit is shared with other savings such as EPF, PPF and life insurance. In the new regime there is nothing to claim.
 
-**A rented-out home.** 30% of the rent, after municipal tax, is never taxed. Interest comes off the rest. In the old regime, up to ₹2 lakh of interest beyond the rent can come off other income, and the remainder can be used against rent for the next eight years. In the new regime, interest can only cancel the rent.
+**A rented-out home.** 30% of the rent, after municipal tax, is never taxed. Interest comes off the rest. In the old regime, up to ₹2 lakh of interest beyond the rent can come off other income, and the remainder can be used against rent for the next eight years. In the new regime, interest can only cancel the rent, and what is left over can't be used in later years.
 
 **Before the home is ready.** Interest paid in the financial years before the one in which the home is completed is claimed in five equal parts, starting in that year. The parts share the ₹2 lakh limit, which falls to ₹30,000 if the home took more than five years. Principal repaid in those earlier years can't be claimed.
