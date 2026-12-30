@@ -77,7 +77,8 @@ a {
   outline-offset: 2px;
 }
 
-header {
+header,
+.tools {
   background: var(--brand);
   color: var(--brand-ink);
 }
@@ -110,34 +111,155 @@ footer {
   display: flex;
   overflow-x: auto;
 }
-header button {
+header button,
+.open-menu {
   background: transparent;
   color: inherit;
   border-color: rgb(255 255 255 / 0.5);
 }
-header :focus-visible {
+header :focus-visible,
+.tabs :focus-visible,
+.open-menu:focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
 }
-.tabs button {
-  flex: none;
-  padding-inline: 12px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
+.tabs ul,
+.menu ul {
+  list-style: none;
 }
-.tabs button[aria-selected='true'] {
+.tabs ul {
+  display: flex;
+}
+/* The first name lines up with the title above it. */
+.tabs ul:first-child {
+  margin-left: -10px;
+}
+.tabs a {
+  display: block;
+  padding: 10px 10px 7px;
+  border-bottom: 3px solid transparent;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tabs a:hover {
+  border-bottom-color: rgb(255 255 255 / 0.4);
+}
+.tabs a[aria-current] {
   border-bottom-color: #fff;
   font-weight: 650;
 }
-main {
-  padding-block: 16px;
+/* A thin line between one group of tools and the next. */
+.tabs ul + ul::before {
+  content: '';
+  margin: 12px 8px;
+  border-left: 1px solid rgb(255 255 255 / 0.4);
 }
-.panel {
+.skip {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+.open-menu {
+  display: none;
+}
+@media (max-width: 1179px) {
+  /* The tabs don't fit, so a bar with a menu takes their place. It stays in view on long pages. */
+  .tabs {
+    display: none;
+  }
+  .tools {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    /* On some screens a hairline would show between this and the header. */
+    margin-top: -1px;
+    padding: 5px 16px 8px;
+  }
+  /* What the keyboard moves to must not end up under the bar. */
+  html {
+    scroll-padding-top: 68px;
+  }
+  .open-menu {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+  }
+  .open-menu span::after {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 2px 3px 9px;
+    border: solid;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+}
+.menu {
+  width: min(100%, 560px);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.menu::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.menu > div {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+.menu ul {
+  margin-top: 6px;
+  display: grid;
+  gap: 6px;
+}
+.menu li a {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.menu li a:hover {
+  border-color: var(--control);
+}
+.menu li a[aria-current] {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
+}
+@media (max-width: 599px) {
+  /* Within reach of a thumb. */
+  .menu {
+    margin-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+}
+main {
   display: grid;
   gap: 16px;
+  padding-block: 16px;
+  outline: 0;
 }
 footer {
+  display: grid;
+  gap: 8px;
   padding-block: 8px 32px;
   color: var(--ink-2);
   font-size: 0.875rem;
@@ -316,6 +438,10 @@ button {
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
+}
+.drop {
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
 }
 button:disabled {
   opacity: 0.5;
@@ -519,6 +645,7 @@ summary {
 
 @media print {
   .inputs,
+  .tools,
   header button,
   footer {
     display: none;
@@ -540,7 +667,6 @@ summary {
 .visit {
   grid-template-columns: 1fr auto auto;
   align-items: center;
-  margin-bottom: 16px;
 }
 @media (max-width: 699px) {
   .visit {

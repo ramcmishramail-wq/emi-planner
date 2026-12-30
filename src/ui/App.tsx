@@ -1,6 +1,8 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { flushSync } from 'react-dom';
 import { usePlanner, type Update } from '../state/usePlanner.ts';
 import type { PlannerState } from '../state/planner.ts';
+import { useTool } from '../state/useTool.ts';
 import { AffordTab } from './AffordTab.tsx';
 import { CompareTab } from './CompareTab.tsx';
 import { ConstructionTab } from './ConstructionTab.tsx';
@@ -9,6 +11,7 @@ import { NoCostTab } from './NoCostTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { RentBuyTab } from './RentBuyTab.tsx';
 import { StatementTab } from './StatementTab.tsx';
+import { nameOf, TOOL_IDS, Tools, type ToolId } from './Tools.tsx';
 import { TransferTab } from './TransferTab.tsx';
 
 export interface TabProps {
@@ -25,42 +28,43 @@ export interface VisitProps {
   openPlan: () => void;
 }
 
-const TABS = [
-  { id: 'plan', name: 'Plan', view: PlanTab },
-  { id: 'check', name: 'Check statement', view: StatementTab },
-  { id: 'switch', name: 'Switch lender', view: TransferTab },
-  { id: 'debts', name: 'Clear debts', view: DebtsTab },
-  { id: 'compare', name: 'Compare loans', view: CompareTab },
-  { id: 'no-cost', name: 'No-cost EMI', view: NoCostTab },
-  { id: 'build', name: 'Under construction', view: ConstructionTab },
-  { id: 'afford', name: 'Afford a home', view: AffordTab },
-  { id: 'rent', name: 'Rent or buy', view: RentBuyTab },
-] as const;
+const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
+  plan: PlanTab,
+  check: StatementTab,
+  switch: TransferTab,
+  debts: DebtsTab,
+  compare: CompareTab,
+  'no-cost': NoCostTab,
+  afford: AffordTab,
+  rent: RentBuyTab,
+  build: ConstructionTab,
+};
 
 export function App() {
   const { state, update, reset, undoReset, visit, link } = usePlanner();
-  const [current, setCurrent] = useState(0);
+  const { tool, show, addressOf } = useTool(TOOL_IDS);
+  const main = useRef<HTMLElement>(null);
   const [statement, setStatement] = useState<string | null>(null);
   const [message, setMessage] = useState('');
-  const tab = TABS[current] ?? TABS[0];
+  const View = VIEWS[tool];
 
-  const goTo = (index: number): void => {
-    setCurrent(index);
-    document.getElementById(`tab-${TABS[index]?.id}`)?.focus();
-  };
-  const onKey = (e: KeyboardEvent): void => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (step) goTo((current + step + TABS.length) % TABS.length);
+  useEffect(() => {
+    document.title = tool === 'plan' ? 'EMI Planner' : `${nameOf(tool)} · EMI Planner`;
+  }, [tool]);
+
+  const toMain = (): void => main.current?.focus({ preventScroll: true });
+  /** Shows a tool from the top, and takes the keyboard and screen readers there. */
+  const go = (next: ToolId): void => {
+    flushSync(() => show(next));
+    window.scrollTo(0, 0);
+    toMain();
   };
   const props: TabProps & VisitProps = {
     state,
     update,
     statement,
     setStatement,
-    openPlan: () => {
-      goTo(0);
-      window.scrollTo(0, 0);
-    },
+    openPlan: () => go('plan'),
   };
   const share = async (): Promise<void> => {
     const address = link();
@@ -76,6 +80,17 @@ export function App() {
 
   return (
     <>
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          // The part of the address after the # is for shared plans.
+          e.preventDefault();
+          toMain();
+        }}
+      >
+        Skip the menu
+      </a>
       <header>
         <div className="top">
           <h1>EMI Planner</h1>
@@ -97,27 +112,9 @@ export function App() {
             )}
           </div>
         </div>
-        <div className="tabs" role="tablist" aria-label="Tools" onKeyDown={onKey}>
-          {TABS.map((t, i) => (
-            <button
-              key={t.id}
-              id={`tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={i === current}
-              aria-controls="panel"
-              tabIndex={i === current ? 0 : -1}
-              onClick={(e) => {
-                setCurrent(i);
-                e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' });
-              }}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
       </header>
-      <main>
+      <Tools current={tool} addressOf={addressOf} go={go} />
+      <main id="main" ref={main} tabIndex={-1} aria-label={nameOf(tool)}>
         {visit && (
           <section className="card visit" aria-label="Shared plan">
             <p>
@@ -132,14 +129,16 @@ export function App() {
             </button>
           </section>
         )}
-        <div id="panel" className="panel" role="tabpanel" aria-labelledby={`tab-${tab.id}`}>
-          <tab.view {...props} />
-        </div>
+        <View {...props} />
       </main>
       <footer>
         <p>
           Estimates for planning, not financial advice. Lenders may count days or round differently,
           so check the Key Facts Statement you are given. Your figures stay in this browser.
+        </p>
+        <p className="links">
+          <a href="https://github.com/ramcmishramail-wq/emi-planner">Source code</a>
+          <a href="./licenses.txt">Licences</a>
         </p>
       </footer>
     </>

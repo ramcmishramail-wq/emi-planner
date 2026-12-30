@@ -1,18 +1,28 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const TABS = [
+const TOOLS = [
   'Plan',
   'Check statement',
-  'Compare loans',
-  'No-cost EMI',
   'Switch lender',
   'Clear debts',
-  'Under construction',
+  'Compare loans',
+  'No-cost EMI',
   'Afford a home',
   'Rent or buy',
+  'Home being built',
 ];
 const result = (page: Page) => page.getByRole('region', { name: 'Result' });
+const tools = (page: Page) => page.getByRole('navigation', { name: 'Tools' });
+
+/** Follows the link to a tool. On a phone, it is in a menu. */
+async function goTo(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole('button', { name: 'All tools' });
+  if (await menu.isVisible()) await menu.click();
+  await tools(page)
+    .getByRole('link', { name: new RegExp(`^${name}`) })
+    .click();
+}
 
 let problems: string[];
 test.beforeEach(async ({ page }) => {
@@ -99,20 +109,82 @@ test('plans can be kept, compared and opened again', async ({ page }) => {
 
 test('the loan can be carried to other tools', async ({ page }) => {
   await page.getByLabel('Loan amount, or what you still owe').fill('33 lakh');
-  await page.getByRole('tab', { name: 'Switch lender' }).click();
+  await goTo(page, 'Switch lender');
   await page.getByRole('button', { name: 'Copy my loan from Plan' }).click();
   await expect(page.getByLabel('Amount you still owe')).toHaveValue('33,00,000');
   await expect(page.getByRole('button', { name: 'Copy my loan from Plan' })).toBeHidden();
-  await page.getByRole('tab', { name: 'Clear debts' }).click();
+  await goTo(page, 'Clear debts');
   await page.getByRole('button', { name: 'Add my loan from Plan' }).click();
   await expect(page.getByLabel('Payment a month').last()).toHaveValue('28,639');
 });
 
 test('a no-cost EMI shows what it really costs', async ({ page }) => {
-  await page.getByRole('tab', { name: 'No-cost EMI' }).click();
+  await goTo(page, 'No-cost EMI');
   await expect(result(page)).toContainText('This EMI costs you₹3,692');
   await page.getByLabel('Price if you pay at once').fill('62,000');
   await expect(result(page)).toContainText('This EMI saves you₹1,308');
+});
+
+test('every tool has its own address, and the back button returns to the last one', async ({
+  page,
+}) => {
+  await goTo(page, 'No-cost EMI');
+  await expect(page).toHaveURL('/?tool=no-cost');
+  await expect(page).toHaveTitle('No-cost EMI · EMI Planner');
+  await goTo(page, 'Rent or buy');
+  await page.reload();
+  await expect(result(page)).toContainText('ahead by');
+  await page.goBack();
+  await expect(result(page)).toContainText('This EMI costs you');
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await expect(result(page)).toContainText('You save');
+  // An address from an older version, or one with a mistake in it, still opens the planner.
+  await page.goto('/?tool=unknown');
+  await expect(result(page)).toContainText('You save');
+});
+
+test('a tool can be opened in a tab of its own', async ({ page, context }, { project }) => {
+  test.skip(project.name === 'phone', 'There are no keys to hold down on a phone');
+  const opened = context.waitForEvent('page');
+  await tools(page)
+    .getByRole('link', { name: 'Rent or buy' })
+    .click({ modifiers: ['ControlOrMeta'] });
+  await expect(result(await opened)).toContainText('ahead by');
+  await expect(result(page)).toContainText('You save');
+});
+
+test('the menu can be closed again, and is always within reach', async ({ page }, { project }) => {
+  test.skip(project.name === 'desktop', 'All tools fit on a wide screen');
+  const menu = page.getByRole('dialog', { name: 'What do you want to do?' });
+  const bar = page.getByRole('button', { name: 'All tools' });
+  await bar.click();
+  await expect(menu.getByRole('link', { name: /^Clear debts/ })).toContainText('fastest way out');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await bar.click();
+  // Next to the menu, not on it.
+  await page.mouse.click(200, 20);
+  await expect(menu).toBeHidden();
+  // The bar stays in view at the end of a long page.
+  await page.mouse.wheel(0, 3000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  await expect(bar).toBeInViewport();
+  await goTo(page, 'Compare loans');
+  await expect(bar).toHaveText('Compare loans All tools');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('the keyboard goes straight to a tool', async ({ page }) => {
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip the menu' })).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Loan amount, or what you still owe')).toBeFocused();
+  await goTo(page, 'No-cost EMI');
+  await expect(page.getByRole('main', { name: 'No-cost EMI' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Price with the EMI offer')).toBeFocused();
 });
 
 test.describe('sharing', () => {
@@ -167,7 +239,7 @@ test('nothing is sent to any other site', async ({ page }) => {
   const hosts = new Set<string>();
   page.on('request', (r) => hosts.add(new URL(r.url()).host));
   await page.reload();
-  for (const name of TABS) await page.getByRole('tab', { name }).click();
+  for (const name of TOOLS) await goTo(page, name);
   expect([...hosts]).toEqual(['localhost:4173']);
   const blocked = await page.evaluate(() =>
     fetch('https://example.com').then(
@@ -198,7 +270,7 @@ test('charts can be read with the keyboard', async ({ page }) => {
 });
 
 test('a longer switch is flagged when it costs more', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Switch lender' }).click();
+  await goTo(page, 'Switch lender');
   await expect(result(page)).toContainText('Switching saves');
   await page.getByRole('group', { name: 'New tenure' }).getByLabel('Years').fill('28');
   await expect(result(page)).toContainText('A smaller EMI is not a saving here');
@@ -224,7 +296,7 @@ test('past RBI rate changes can be replayed on a floating loan', async ({ page }
 });
 
 test('buying wins only if prices rise fast enough', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Rent or buy' }).click();
+  await goTo(page, 'Rent or buy');
   await expect(result(page)).toContainText('Renting leaves you ahead by₹15.22 lakh');
   const growth = page.getByLabel('Home prices rise a year by');
   await growth.fill('10');
@@ -236,14 +308,14 @@ test('buying wins only if prices rise fast enough', async ({ page }) => {
 });
 
 test.describe('checking a statement', () => {
-  const box = (page: Page) => page.getByLabel('Text of the loan statement');
+  const box = (page: Page) => page.getByLabel('Or paste its text');
   const MINE = [
     '01/04/2026 INTEREST 7,000.00 10,00,000.00',
     '01/05/2026 INTEREST 7,397.00 10,07,397.00',
     '10/05/2026 LEGAL FEE 2,000.00 10,09,397.00',
     '01/06/2026 INTEREST 8,568.00 10,17,965.00',
   ].join('\n');
-  test.beforeEach(({ page }) => page.getByRole('tab', { name: 'Check statement' }).click());
+  test.beforeEach(({ page }) => goTo(page, 'Check statement'));
 
   test('the example is overcharged, and the lender can be told', async ({ page, context }) => {
     await expect(result(page)).toContainText('the lender charged too much, by₹8,087');
@@ -271,13 +343,13 @@ test.describe('checking a statement', () => {
       'LEGAL FEE10 May 2026₹2,000',
     );
     // It is still there after a look at another tool.
-    await page.getByRole('tab', { name: 'Rent or buy' }).click();
-    await page.getByRole('tab', { name: 'Check statement' }).click();
+    await goTo(page, 'Rent or buy');
+    await goTo(page, 'Check statement');
     await expect(box(page)).toHaveValue(MINE);
     expect(await link()).toBe(before);
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('LEGAL');
     await page.reload();
-    await page.getByRole('tab', { name: 'Check statement' }).click();
+    await goTo(page, 'Check statement');
     await expect(result(page)).toContainText('In this example');
   });
 
@@ -292,15 +364,71 @@ test.describe('checking a statement', () => {
     await expect(page.getByRole('heading', { name: 'Message to your lender' })).toBeHidden();
   });
 
-  test('a file can be opened, and what cannot be read is explained', async ({ page }) => {
-    const open = (name: string, text: string) =>
-      page
-        .locator('input[type=file]')
-        .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
-    await open('statement.csv', MINE);
+  const files = (page: Page) => page.locator('input[type=file]');
+  const open = (page: Page, name: string, content: string | Buffer) =>
+    files(page).setInputFiles({
+      name,
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from(content),
+    });
+
+  test('a PDF can be opened', async ({ page, browser }) => {
+    // Prints the example as a bank would, with dates and descriptions broken over several lines.
+    const rows = (await box(page).inputValue()).split('\n').slice(1);
+    const table = rows.map((row) => {
+      const [, day, month, year, details, amount, balance] =
+        /^(\d+)\/(\d+)\/(\d+) (.*?) ([\d,.]+) ([\d,.]+)$/.exec(row) ?? [];
+      const date = `${day} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[Number(month) - 1]} ${year}`;
+      const cells = details?.startsWith('EMI') ? ['', amount] : [amount, ''];
+      return `<tr><td>${[date, date, `${details} FOR LOAN ACCOUNT 0123456`, ...cells, `-${balance}`].join('<td>')}`;
+    });
+    const printer = await browser.newPage();
+    await printer.setContent(`<style>td { border: 1px solid; vertical-align: middle }
+      tr { break-inside: avoid } td:nth-child(-n + 3) { width: 40px }</style>
+      <h1>Example Bank</h1><table>${table.join('')}</table>`);
+    const pdf = await printer.pdf({ format: 'A4' });
+    await printer.close();
+    await open(page, 'statement.pdf', pdf);
+    await expect(result(page)).toContainText('Your lender charged too much, by₹8,087');
+    await expect(box(page)).toHaveValue(/^05 Apr 2024 05 Apr 2024 EMI RECEIVED FOR LOAN/m);
+  });
+
+  test('a locked PDF asks for its password', async ({ page }) => {
+    await files(page).setInputFiles('tests/fixtures/locked.pdf');
+    const password = page.getByLabel('Password of this file');
+    await expect(password).toBeFocused();
+    await password.fill('31121999');
+    await password.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('That password does not open it');
+    await expect(password).toHaveValue('');
+    await password.fill('01011990');
+    await page.getByRole('button', { name: 'Open it' }).click();
+    await expect(result(page)).toContainText('All 12 months are within the agreed rate');
+    await expect(password).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open a PDF' })).toBeFocused();
+  });
+
+  test('a file can be dropped anywhere on the page', async ({ page }, { project }) => {
+    test.skip(project.name === 'phone', 'Files are not dragged on a phone');
+    const files = await page.evaluateHandle((text) => {
+      const held = new DataTransfer();
+      held.items.add(new File([text], 'statement.txt'));
+      return held;
+    }, MINE);
+    const footer = page.locator('footer');
+    await footer.dispatchEvent('dragover', { dataTransfer: files });
+    await expect(page.getByRole('button', { name: 'Drop the file to open it' })).toBeVisible();
+    await footer.dispatchEvent('dragleave');
+    await expect(page.getByRole('button', { name: 'Open a PDF' })).toBeVisible();
+    await footer.dispatchEvent('drop', { dataTransfer: files });
     await expect(result(page)).toContainText('Your lender charged too much, by₹857');
-    await open('statement.pdf', '%PDF-1.7');
-    await expect(page.getByRole('alert')).toContainText('That is a PDF');
+  });
+
+  test('a file can be opened, and what cannot be read is explained', async ({ page }) => {
+    await open(page, 'statement.csv', MINE);
+    await expect(result(page)).toContainText('Your lender charged too much, by₹857');
+    await open(page, 'statement.pdf', '%PDF-1.7');
+    await expect(page.getByRole('alert')).toContainText('That PDF could not be read');
     // The statement read before it is kept.
     await expect(box(page)).toHaveValue(MINE);
     await box(page).fill('Dear customer');
@@ -308,11 +436,30 @@ test.describe('checking a statement', () => {
     await expect(result(page)).toContainText('No entries were found');
     await page.getByRole('button', { name: 'Go back to the example' }).click();
     await expect(result(page)).toContainText('In this example');
+    await files(page).setInputFiles('tests/fixtures/statement.xlsx');
+    await expect(result(page)).toContainText('Your lender charged too much, by₹8,087');
+  });
+
+  test('a PDF can be opened without a network once one has been', async ({ page, context }) => {
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await page.reload();
+    const locked = async (): Promise<void> => {
+      await goTo(page, 'Check statement');
+      await files(page).setInputFiles('tests/fixtures/locked.pdf');
+      await expect(page.getByLabel('Password of this file')).toBeVisible();
+    };
+    await locked();
+    // Opening the page again clears out old files, but not these.
+    await page.reload();
+    await context.setOffline(true);
+    await page.reload();
+    await locked();
+    await context.setOffline(false);
   });
 
   test('the rest of the loan can be planned', async ({ page }) => {
     await page.getByRole('button', { name: 'Use this loan in Plan' }).click();
-    await expect(page.getByRole('tab', { name: 'Plan' })).toBeFocused();
+    await expect(page.getByRole('main', { name: 'Plan' })).toBeFocused();
     await expect(page.getByLabel('Interest rate a year')).toHaveValue('8.15');
     await expect(page.getByLabel('EMI you pay now')).toHaveValue('36,400');
     await expect(result(page)).toContainText('until');
@@ -320,7 +467,7 @@ test.describe('checking a statement', () => {
 });
 
 test('debts that can never be cleared are called out', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Clear debts' }).click();
+  await goTo(page, 'Clear debts');
   await expect(result(page)).toContainText('Free of debt in');
   await page.getByLabel('Extra a month, over your usual payments').fill('0');
   for (const name of ['Personal loan', 'Bike loan']) {
@@ -331,7 +478,7 @@ test('debts that can never be cleared are called out', async ({ page }) => {
 });
 
 test('a co-owner doubles the deduction on a home under construction', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Under construction' }).click();
+  await goTo(page, 'Home being built');
   await expect(result(page)).toContainText('Paying full EMIs from the start saves');
   await page.getByLabel('Tax regime').selectOption('Old regime');
   const saved = page.locator('.stat', { hasText: 'Tax saved over the loan' }).locator('.value');
@@ -356,12 +503,12 @@ test('opens without a network after the first visit', async ({ page, context }) 
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  for (const name of TABS) {
+  for (const name of TOOLS) {
     test(`${name} is accessible and fits the screen in ${colorScheme} mode`, async ({
       page,
     }, info) => {
       await page.emulateMedia({ colorScheme });
-      await page.getByRole('tab', { name }).click();
+      await goTo(page, name);
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
       const overflow = await page.evaluate(
