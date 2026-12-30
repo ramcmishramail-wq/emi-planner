@@ -23,6 +23,7 @@ import {
 } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart, StackedBars } from './charts.tsx';
+import { download } from './download.ts';
 import { MonthField, NumberField, Select, Stat, TenureField } from './fields.tsx';
 import { KeptPlans } from './KeptPlans.tsx';
 import {
@@ -303,15 +304,6 @@ function Inputs({ state, update }: TabProps) {
   );
 }
 
-function download(schedule: Schedule): void {
-  const url = URL.createObjectURL(new Blob([scheduleToCsv(schedule)], { type: 'text/csv' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'loan-schedule.csv';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function PlanTab({ state, update }: TabProps) {
   const { loan, options, baseline, plan } = useMemo(() => {
     const engine = toEngine(state);
@@ -432,7 +424,10 @@ export function PlanTab({ state, update }: TabProps) {
         <section className="card">
           <div className="row">
             <h2>Month by month</h2>
-            <button type="button" onClick={() => download(plan)}>
+            <button
+              type="button"
+              onClick={() => download('loan-schedule.csv', scheduleToCsv(plan))}
+            >
               Download CSV
             </button>
           </div>

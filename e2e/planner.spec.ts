@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const TABS = [
   'Plan',
+  'Check statement',
   'Compare loans',
   'No-cost EMI',
   'Switch lender',
@@ -232,6 +233,90 @@ test('buying wins only if prices rise fast enough', async ({ page }) => {
   await expect(result(page)).toContainText('Renting leaves you ahead by');
   await page.getByLabel('Your down payment').fill('5 lakh');
   await expect(result(page)).toContainText('you need ₹16 lakh as down payment');
+});
+
+test.describe('checking a statement', () => {
+  const box = (page: Page) => page.getByLabel('Text of the loan statement');
+  const MINE = [
+    '01/04/2026 INTEREST 7,000.00 10,00,000.00',
+    '01/05/2026 INTEREST 7,397.00 10,07,397.00',
+    '10/05/2026 LEGAL FEE 2,000.00 10,09,397.00',
+    '01/06/2026 INTEREST 8,568.00 10,17,965.00',
+  ].join('\n');
+  test.beforeEach(({ page }) => page.getByRole('tab', { name: 'Check statement' }).click());
+
+  test('the example is overcharged, and the lender can be told', async ({ page, context }) => {
+    await expect(result(page)).toContainText('the lender charged too much, by₹8,087');
+    await expect(result(page)).toContainText('32 months checked against the repo rate plus 2.65%');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Copy message' }).click();
+    await expect(page.getByText('Copied')).toBeVisible();
+    const message = await page.evaluate(() => navigator.clipboard.readText());
+    expect(message).toContain('is ₹8,087 higher than it should be');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('interest-check.csv');
+  });
+
+  test('a statement is checked, and never saved or shared', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const link = async (): Promise<string> => {
+      await page.getByRole('button', { name: 'Copy link' }).click();
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    const before = await link();
+    await box(page).fill(MINE);
+    await expect(result(page)).toContainText('Your lender charged too much, by₹857');
+    await expect(page.getByRole('region', { name: 'Other amounts added' })).toContainText(
+      'LEGAL FEE10 May 2026₹2,000',
+    );
+    // It is still there after a look at another tool.
+    await page.getByRole('tab', { name: 'Rent or buy' }).click();
+    await page.getByRole('tab', { name: 'Check statement' }).click();
+    await expect(box(page)).toHaveValue(MINE);
+    expect(await link()).toBe(before);
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('LEGAL');
+    await page.reload();
+    await page.getByRole('tab', { name: 'Check statement' }).click();
+    await expect(result(page)).toContainText('In this example');
+  });
+
+  test('the rates the lender announced can be typed in', async ({ page }) => {
+    await box(page).fill(MINE);
+    await page.getByLabel('It follows').selectOption('What the lender tells me');
+    await expect(page.getByLabel('Rate at the start of the statement')).toHaveValue('9');
+    await page.getByRole('button', { name: 'Add a rate change' }).click();
+    await page.getByLabel('From', { exact: true }).selectOption('May');
+    await page.getByLabel('New rate').fill('10');
+    await expect(result(page)).toContainText('All 2 months are within the agreed rate');
+    await expect(page.getByRole('heading', { name: 'Message to your lender' })).toBeHidden();
+  });
+
+  test('a file can be opened, and what cannot be read is explained', async ({ page }) => {
+    const open = (name: string, text: string) =>
+      page
+        .locator('input[type=file]')
+        .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await open('statement.csv', MINE);
+    await expect(result(page)).toContainText('Your lender charged too much, by₹857');
+    await open('statement.pdf', '%PDF-1.7');
+    await expect(page.getByRole('alert')).toContainText('That is a PDF');
+    // The statement read before it is kept.
+    await expect(box(page)).toHaveValue(MINE);
+    await box(page).fill('Dear customer');
+    await expect(page.getByRole('alert')).toBeHidden();
+    await expect(result(page)).toContainText('No entries were found');
+    await page.getByRole('button', { name: 'Go back to the example' }).click();
+    await expect(result(page)).toContainText('In this example');
+  });
+
+  test('the rest of the loan can be planned', async ({ page }) => {
+    await page.getByRole('button', { name: 'Use this loan in Plan' }).click();
+    await expect(page.getByRole('tab', { name: 'Plan' })).toBeFocused();
+    await expect(page.getByLabel('Interest rate a year')).toHaveValue('8.15');
+    await expect(page.getByLabel('EMI you pay now')).toHaveValue('36,400');
+    await expect(result(page)).toContainText('until');
+  });
 });
 
 test('debts that can never be cleared are called out', async ({ page }) => {

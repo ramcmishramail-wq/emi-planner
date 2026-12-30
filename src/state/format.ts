@@ -1,4 +1,4 @@
-import type { Paise } from '../engine/index.ts';
+import { dayText, type Paise } from '../engine/index.ts';
 import type { LoanPlan } from './planner.ts';
 
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
@@ -40,6 +40,12 @@ export const MONTH_NAMES: readonly string[] = MONTHS;
 
 export const monthLabel = (month: string): string =>
   `${MONTHS[Number(month.slice(5)) - 1] ?? ''} ${month.slice(0, 4)}`;
+
+/** '5 Apr 2026'. */
+export function dayLabel(day: number): string {
+  const text = dayText(day);
+  return `${Number(text.slice(8))} ${monthLabel(text.slice(0, 7))}`;
+}
 
 export function duration(months: number): string {
   const years = Math.floor(months / 12);

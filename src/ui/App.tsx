@@ -8,6 +8,7 @@ import { DebtsTab } from './DebtsTab.tsx';
 import { NoCostTab } from './NoCostTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { RentBuyTab } from './RentBuyTab.tsx';
+import { StatementTab } from './StatementTab.tsx';
 import { TransferTab } from './TransferTab.tsx';
 
 export interface TabProps {
@@ -15,12 +16,22 @@ export interface TabProps {
   update: Update;
 }
 
+/** What tools share for one visit only. */
+export interface VisitProps {
+  /** The bank statement being checked. Null while the example is shown. */
+  statement: string | null;
+  setStatement: (text: string | null) => void;
+  /** Goes to the tool called Plan. */
+  openPlan: () => void;
+}
+
 const TABS = [
   { id: 'plan', name: 'Plan', view: PlanTab },
-  { id: 'compare', name: 'Compare loans', view: CompareTab },
-  { id: 'no-cost', name: 'No-cost EMI', view: NoCostTab },
+  { id: 'check', name: 'Check statement', view: StatementTab },
   { id: 'switch', name: 'Switch lender', view: TransferTab },
   { id: 'debts', name: 'Clear debts', view: DebtsTab },
+  { id: 'compare', name: 'Compare loans', view: CompareTab },
+  { id: 'no-cost', name: 'No-cost EMI', view: NoCostTab },
   { id: 'build', name: 'Under construction', view: ConstructionTab },
   { id: 'afford', name: 'Afford a home', view: AffordTab },
   { id: 'rent', name: 'Rent or buy', view: RentBuyTab },
@@ -29,15 +40,27 @@ const TABS = [
 export function App() {
   const { state, update, reset, undoReset, visit, link } = usePlanner();
   const [current, setCurrent] = useState(0);
+  const [statement, setStatement] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const tab = TABS[current] ?? TABS[0];
 
+  const goTo = (index: number): void => {
+    setCurrent(index);
+    document.getElementById(`tab-${TABS[index]?.id}`)?.focus();
+  };
   const onKey = (e: KeyboardEvent): void => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!step) return;
-    const next = (current + step + TABS.length) % TABS.length;
-    setCurrent(next);
-    document.getElementById(`tab-${TABS[next]?.id}`)?.focus();
+    if (step) goTo((current + step + TABS.length) % TABS.length);
+  };
+  const props: TabProps & VisitProps = {
+    state,
+    update,
+    statement,
+    setStatement,
+    openPlan: () => {
+      goTo(0);
+      window.scrollTo(0, 0);
+    },
   };
   const share = async (): Promise<void> => {
     const address = link();
@@ -110,7 +133,7 @@ export function App() {
           </section>
         )}
         <div id="panel" className="panel" role="tabpanel" aria-labelledby={`tab-${tab.id}`}>
-          <tab.view state={state} update={update} />
+          <tab.view {...props} />
         </div>
       </main>
       <footer>

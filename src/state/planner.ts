@@ -1,12 +1,18 @@
 import {
   addMonths,
+  announcedRates,
   emiFor,
+  firstMargin,
   isMonth,
+  likelyRate,
   monthsBetween,
   monthsFor,
+  repoLinked,
   REPO_CHANGES,
   toPaise,
   type Adjust,
+  type AgreedRate,
+  type Charged,
   type ConstructionLoan,
   type Loan,
   type Paise,
@@ -61,6 +67,16 @@ export interface PlannerState extends LoanPlan {
     start: string;
     possession: string;
     stages: { from: string; sharePct: number }[];
+  };
+  /** The rate agreed for the loan whose bank statement is checked. The statement is never kept. */
+  check: {
+    follows: 'repo' | 'told';
+    /** Margin over the repo rate. Null: as at the start of the statement. */
+    marginPct: number | null;
+    resetMonths: number;
+    /** The first rate the lender told the user. Null: as at the start of the statement. */
+    ratePct: number | null;
+    changes: { from: string; ratePct: number }[];
   };
   compare: { amount: number; offers: OfferState[] };
   noCost: { price: number; cashPrice: number; months: number; ratePct: number; fee: number };
@@ -200,6 +216,7 @@ export function defaultState(today: Date): PlannerState {
         { from: addMonths(firstEmi, 22), sharePct: 15 },
       ],
     },
+    check: { follows: 'repo', marginPct: null, resetMonths: 3, ratePct: null, changes: [] },
     compare: {
       amount: 5_00_000,
       offers: [
@@ -302,6 +319,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
   const compare = bag(s.compare);
   const debts = bag(s.debts);
   const build = bag(s.build);
+  const check = bag(s.check);
   const noCost = bag(s.noCost);
   const transfer = bag(s.transfer);
   const afford = bag(s.afford);
@@ -360,6 +378,17 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
           from: month(x.from, buildStart),
           sharePct: num(x.sharePct, LIMITS.pct, 0),
         })) ?? d.build.stages,
+    },
+    check: {
+      follows: check.follows === 'told' ? 'told' : 'repo',
+      marginPct: typeof check.marginPct === 'number' ? num(check.marginPct, LIMITS.rate, 0) : null,
+      resetMonths: check.resetMonths === 1 ? 1 : 3,
+      ratePct: typeof check.ratePct === 'number' ? num(check.ratePct, LIMITS.rate, 0) : null,
+      changes:
+        list(check.changes, MAX_LIST)?.map((c) => ({
+          from: month(c.from, d.loan.firstEmi),
+          ratePct: num(c.ratePct, LIMITS.rate, 0),
+        })) ?? d.check.changes,
     },
     compare: {
       amount: num(compare.amount, LIMITS.amount, d.compare.amount),
@@ -492,6 +521,21 @@ export function openKept(s: PlannerState, index: number): PlannerState {
   if (!chosen) return s;
   const known = s.kept.some((plan) => samePlan(plan, s));
   return { ...s, ...chosen, kept: known ? s.kept : s.kept.with(index, planOf(s)) };
+}
+
+/** The rate agreed for a statement, with the parts the user left open worked out from its start. */
+export function toAgreed(
+  check: PlannerState['check'],
+  charged: Charged,
+): { agreed: AgreedRate; marginPct: number; ratePct: number } {
+  const [first] = charged.periods;
+  const marginPct = check.marginPct ?? firstMargin(charged, check.resetMonths) ?? 0;
+  const ratePct = check.ratePct ?? (first ? likelyRate(first, charged.basis) : 0);
+  const agreed =
+    check.follows === 'repo'
+      ? repoLinked(marginPct, check.resetMonths)
+      : announcedRates(ratePct, check.changes);
+  return { agreed, marginPct, ratePct };
 }
 
 export function toConstruction(build: PlannerState['build']): ConstructionLoan {

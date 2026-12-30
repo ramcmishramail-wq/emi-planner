@@ -183,7 +183,7 @@ export function LineChart({
   stepped = false,
   ...rest
 }: ChartProps & {
-  /** Hold each value until the next one, for figures that jump, such as an interest rate. */
+  /** Draw each value as a level stretch, for figures that jump, such as an interest rate. */
   stepped?: boolean;
 }) {
   const count = Math.max(2, ...series.map((s) => s.values.length));
@@ -196,8 +196,10 @@ export function LineChart({
       count={count}
       mark="line"
       yTicks={valueTicks(Math.min(...all), Math.max(...all))}
-      x={(i, w) => (i / (count - 1)) * w}
-      indexAt={(px, w) => Math.round((px / w) * (count - 1))}
+      x={(i, w) => (stepped ? (i + 0.5) / count : i / (count - 1)) * w}
+      indexAt={(px, w) =>
+        stepped ? Math.floor((px / w) * count) : Math.round((px / w) * (count - 1))
+      }
     >
       {({ x, y, active }) =>
         series.map((s) => {
@@ -213,9 +215,8 @@ export function LineChart({
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 points={s.values
-                  .map(
-                    (v, i) =>
-                      (stepped && i > 0 ? `${point(i, s.values[i - 1] ?? v)} ` : '') + point(i, v),
+                  .map((v, i) =>
+                    stepped ? `${point(i - 0.5, v)} ${point(i + 0.5, v)}` : point(i, v),
                   )
                   .join(' ')}
               />

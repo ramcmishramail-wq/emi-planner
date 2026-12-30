@@ -176,7 +176,7 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
       <p className="note">
         New floating-rate home loans from banks have had to follow an outside benchmark since
         October 2019, usually the repo rate, with a reset{' '}
-        <a href="https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11677">
+        <a href="https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13149">
           at least every three months
         </a>
         . Other loans may move later or by less. This shows what has happened, not what will.
