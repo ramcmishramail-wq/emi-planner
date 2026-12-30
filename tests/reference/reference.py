@@ -237,28 +237,43 @@ def card_emi(case):
     }
 
 
+def month_on_debt(debt, owed):
+    """The interest and GST that a month adds to a debt, and what the borrower means to pay."""
+    interest = paise(owed * monthly(debt["rate"]))
+    tax = paise(interest * Fraction(18, 100)) if debt.get("card") else 0
+    asked = debt.get("minimum")
+    if asked is None:
+        return interest + tax, debt["payment"]
+    if asked["ofInterest"]:
+        part = max(interest, paise((owed + interest) * exact(asked["share"]) / 100))
+    else:
+        part = interest + paise(owed * exact(asked["share"]) / 100)
+    return interest + tax, min(max(part + tax, asked["floor"]), owed + interest + tax)
+
+
 def debts(case):
     owed = [d["balance"] for d in case["debts"]]
     if not any(owed):
         return {"months": 0, "interest": 0, "closed": owed}
-    budget = sum(d["payment"] for d in case["debts"]) + case["extra"]
+    budget = sum(month_on_debt(d, d["balance"])[1] for d in case["debts"]) + case["extra"]
+    cost = [exact(d["rate"]) * (Fraction(118, 100) if d.get("card") else 1) for d in case["debts"]]
     closed = [0] * len(owed)
     interest_total = 0
     for month in range(1, 601):
-        spare = budget
+        spare = budget if case["order"] else 0
         for i, d in enumerate(case["debts"]):
-            interest = paise(owed[i] * monthly(d["rate"]))
-            interest_total += interest
-            owed[i] += interest
-            pay = min(owed[i], d["payment"])
+            added, pay = month_on_debt(d, owed[i])
+            interest_total += added
+            owed[i] += added
+            pay = min(owed[i], pay)
             owed[i] -= pay
             spare -= pay
         while spare > 0 and any(owed):
             open_debts = [i for i, x in enumerate(owed) if x > 0]
             if case["order"] == "rate":
-                first = min(open_debts, key=lambda i: (-case["debts"][i]["rate"], owed[i], i))
+                first = min(open_debts, key=lambda i: (-cost[i], owed[i], i))
             else:
-                first = min(open_debts, key=lambda i: (owed[i], -case["debts"][i]["rate"], i))
+                first = min(open_debts, key=lambda i: (owed[i], -cost[i], i))
             pay = min(spare, owed[first])
             owed[first] -= pay
             spare -= pay
@@ -924,6 +939,47 @@ def unusual():
         }
 
 
+def credit_cards(rng):
+    """Debts with cards among them: 40 random lists, and 24 cards that are unusual in some way."""
+    rules = [
+        {"share": 5, "ofInterest": True, "floor": 200_00},
+        {"share": 2, "ofInterest": False, "floor": 200_00},
+        {"share": 1, "ofInterest": False, "floor": 100_00},
+        None,
+    ]
+    for _ in range(40):
+        owed = []
+        for _ in range(rng.randrange(1, 5)):
+            card = rng.random() < 0.7
+            owed.append(
+                {
+                    "card": card,
+                    "balance": rng.randrange(500, 5_00_000) * 100,
+                    "rate": rng.randrange(20 * 20, 48 * 20) / 20 if card else rng.randrange(160, 400) / 20,
+                    "payment": rng.randrange(500, 25_000) * 100,
+                    "minimum": rng.choice(rules) if card else None,
+                }
+            )
+        yield "debts", {
+            "debts": owed,
+            "extra": rng.choice([0, rng.randrange(0, 20_000) * 100]),
+            "order": rng.choice(["rate", "balance", None]),
+        }
+    for balance, rate in [
+        (0, 42),
+        (1, 42),
+        (150, 42),
+        (1_000, 45),
+        (10_000, 24),
+        (80_000, 0),
+        (80_000, 60),
+        (100_00_00_000, 42),
+    ]:
+        for rule in rules[:3]:
+            card = {"card": True, "balance": balance * 100, "rate": rate, "payment": 0, "minimum": rule}
+            yield "debts", {"debts": [card], "extra": 0, "order": None}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -971,7 +1027,8 @@ SOLVE = {
 
 def cases():
     out = {name: [] for name in SOLVE}
-    for name, case in chain(everyday(random.Random(20261230)), unusual()):
+    rng = random.Random(20261230)
+    for name, case in chain(everyday(rng), unusual(), credit_cards(rng)):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out
 

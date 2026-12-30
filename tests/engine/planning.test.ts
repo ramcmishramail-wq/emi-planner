@@ -4,6 +4,8 @@ import {
   buildSchedule,
   constructionLoan,
   extraToFinishBy,
+  MINIMUMS,
+  paymentNow,
   planDebts,
   toPaise,
   type ConstructionLoan,
@@ -89,11 +91,25 @@ describe('several debts', () => {
     expect(planDebts([], 100, 'rate')).toMatchObject({ months: 0, totalInterest: 0 });
   });
 
+  it('counts the GST on a card, also when it picks the dearest debt', () => {
+    const card = { balance: LAKH, annualRatePct: 36, payment: toPaise(2_00_000), gstPct: 18 };
+    // 3% of a lakh, and 18% of that.
+    expect(planDebts([card], 0, null)?.totalInterest).toBe(toPaise(3_540));
+    const loan = { balance: 80_000_00, annualRatePct: 40, payment: toPaise(3_000) };
+    const both = [loan, { ...card, payment: toPaise(4_000) }];
+    const closedIn = planDebts(both, toPaise(10_000), 'rate')?.closedIn ?? [];
+    expect(closedIn[1]).toBeLessThan(closedIn[0] ?? 0);
+  });
+
   it('keeps the books exact and never spends more than the budget', async () => {
     const debt = fc.record({
       balance: fc.integer({ min: 100, max: 20 * LAKH }),
       annualRatePct: fc.integer({ min: 0, max: 48 }),
-      payment: fc.integer({ min: 0, max: toPaise(50_000) }),
+      payment: fc.oneof(
+        fc.integer({ min: 0, max: toPaise(50_000) }),
+        fc.constantFrom(...Object.values(MINIMUMS)),
+      ),
+      gstPct: fc.constantFrom(0, 18),
     });
     await fc.assert(
       fc.property(
@@ -104,7 +120,7 @@ describe('several debts', () => {
           const plan = planDebts(all, extra, order);
           if (!plan) return;
           const start = all.reduce((t, d) => t + d.balance, 0);
-          const budget = all.reduce((t, d) => t + d.payment, 0) + extra;
+          const budget = all.reduce((t, d) => t + paymentNow(d), 0) + extra;
           expect(plan.owed.at(-1)).toBe(0);
           expect(start + plan.totalInterest).toBeLessThanOrEqual(budget * plan.months);
           expect(start + plan.totalInterest).toBeGreaterThan(budget * (plan.months - 1));
@@ -113,6 +129,36 @@ describe('several debts', () => {
       ),
       { numRuns: 300 },
     );
+  });
+});
+
+describe('paying only the minimum on a card', () => {
+  const owes = (rupees: number, annualRatePct: number, payment: Debt['payment']): Debt => ({
+    balance: toPaise(rupees),
+    annualRatePct,
+    payment,
+    gstPct: 18,
+  });
+
+  it('always covers the interest and the GST, as the RBI requires', () => {
+    // Its own illustration: ₹200 of interest on ₹10,000 at 2% a month, and the tax.
+    for (const rule of Object.values(MINIMUMS)) {
+      expect(paymentNow(owes(10_000, 24, rule))).toBeGreaterThan(toPaise(236));
+      // Even at a rate at which 5% of the bill is less than the interest.
+      expect(paymentNow(owes(10_000, 72, rule))).toBeGreaterThanOrEqual(toPaise(708));
+    }
+  });
+
+  it('asks for no more than is owed', () => {
+    expect(paymentNow(owes(0, 42, MINIMUMS[2]))).toBe(0);
+    expect(paymentNow(owes(100, 42, MINIMUMS[2]))).toBe(toPaise(104.13));
+  });
+
+  it('ends years sooner if the first payment is simply kept up', () => {
+    const card = owes(80_000, 42, MINIMUMS[2]);
+    const kept = planDebts([card], 0, 'rate');
+    expect(kept).toEqual(planDebts([{ ...card, payment: paymentNow(card) }], 0, null));
+    expect(planDebts([card], 0, null)?.months).toBeGreaterThan(5 * (kept?.months ?? Infinity));
   });
 });
 

@@ -40,6 +40,14 @@ const near = (got: number | undefined, want: number | undefined): void =>
 const sameRate = (got: number | null, want: number | null): void =>
   want === null ? expect(got).toBeNull() : expect(got).toBeCloseTo(want, 6);
 
+interface DebtInput {
+  balance: number;
+  rate: number;
+  payment: number;
+  card?: boolean;
+  minimum?: { share: number; ofInterest: boolean; floor: number } | null;
+}
+
 /** Every expected value comes from reference.py, a separate program that uses exact fractions. */
 describe('the engine agrees with a separate implementation', () => {
   it.each(reference.schedules.map((c, i) => [i, c] as const))('schedule %i', (_, c) => {
@@ -103,9 +111,14 @@ describe('the engine agrees with a separate implementation', () => {
   it.each(reference.debts.map((c, i) => [i, c] as const))('debts %i', (_, c) => {
     const { input, expect: want } = c;
     const plan = planDebts(
-      input.debts.map((d) => ({ balance: d.balance, annualRatePct: d.rate, payment: d.payment })),
+      input.debts.map((d: DebtInput) => ({
+        balance: d.balance,
+        annualRatePct: d.rate,
+        payment: d.minimum ? { ...d.minimum, sharePct: d.minimum.share } : d.payment,
+        gstPct: d.card ? 18 : 0,
+      })),
       input.extra,
-      input.order as DebtOrder,
+      input.order as DebtOrder | null,
     );
     expect(
       plan && { months: plan.months, interest: plan.totalInterest, closed: plan.closedIn },
