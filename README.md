@@ -72,6 +72,7 @@ npm run dev
 - A [second program](tests/reference/reference.py), written separately in Python with exact fractions, works out 960 cases across every tool, tax and statements included. Of these, 550 are random and 410 are unusual on purpose: 0% interest, a single month, 40 years, ₹100 crore, debts that can never be cleared. The planner must match each one to within a paisa.
 - Every figure quoted in the method document is recalculated by a test.
 - Property tests build hundreds of random loans, debts and construction plans. Each must close at zero, on time, with every row balancing.
+- The page of every tool is built from a hundred random plans. None may show a broken amount, or say that one choice beats another by ₹0.
 - Browser tests run on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tool. One checks that the page contacts no other site, and one that it opens offline.
 - Those tests also open statements as banks send them: a PDF printed on the spot with dates and descriptions broken over several lines, one locked with a password, and an Excel workbook.
 - The live site is published only after every test passes, from the same files that were tested.

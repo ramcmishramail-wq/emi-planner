@@ -8,7 +8,7 @@ import {
   toRupees,
   type MinimumId,
 } from '../engine/index.ts';
-import { duration, inr, inrShort, pct } from '../state/format.ts';
+import { duration, inr, inrShort, isZero, pct } from '../state/format.ts';
 import { LIMITS, MAX_LIST, replaceAt, toDebt, toEngine, type DebtState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
@@ -34,11 +34,14 @@ const ASKED_BY: Record<MinimumId, string> = {
 const CARD_RULES = 'https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13155';
 
 const closing = (month = 0): string => (month === 0 ? 'Nothing owed' : duration(month, true));
+const nameOf = (debt: DebtState, i: number): string => debt.name || `Debt ${i + 1}`;
+const allOf = new Intl.ListFormat('en-IN');
 
 /** The rate and the payment of a credit card. */
 function CardFields(props: { debt: DebtState; patch: (value: Partial<DebtState>) => void }) {
   const { debt, patch } = props;
   const card = toDebt(debt);
+  const due = paymentNow(card);
   return (
     <>
       <NumberField
@@ -65,8 +68,8 @@ function CardFields(props: { debt: DebtState; patch: (value: Partial<DebtState>)
         />
       ) : (
         <p className="note">
-          {ASKED_BY[debt.minimum]}, with GST on top. It comes to {inr(paymentNow(card))} this month,
-          and less every month after that.
+          {ASKED_BY[debt.minimum]}, with GST on top.
+          {!isZero(due) && ` It comes to ${inr(due)} this month, and less as the debt shrinks.`}
         </p>
       )}
     </>
@@ -80,12 +83,14 @@ export function DebtsTab({ state, update }: TabProps) {
   const patch = (i: number, value: Partial<DebtState>): void =>
     setList((all) => replaceAt(all, i, value));
 
-  const { byRate, bySize, alone, budget } = useMemo(() => {
+  const { byRate, bySize, alone, stuck, budget } = useMemo(() => {
     const debts = list.map(toDebt);
     return {
       byRate: planDebts(debts, toPaise(extra), 'rate'),
       bySize: planDebts(debts, toPaise(extra), 'balance'),
       alone: planDebts(debts, 0, null),
+      // The debts that their own payments don't clear.
+      stuck: list.map(nameOf).filter((_, i) => !planDebts(debts.slice(i, i + 1), 0, null)),
       budget: debts.reduce((t, d) => t + paymentNow(d), toPaise(extra)),
     };
   }, [list, extra]);
@@ -207,8 +212,8 @@ export function DebtsTab({ state, update }: TabProps) {
             <p>Add a debt to see how fast you can clear it.</p>
           ) : byRate === null ? (
             <p className="warn" aria-live="polite">
-              <b>These payments never clear your debts.</b> The interest grows faster than you pay.
-              Raise the extra amount, or ask the lender for a lower rate.
+              <b>These payments would not clear your debts in 50 years.</b> You pay too little on{' '}
+              {allOf.format(stuck)}. Raise the extra amount, or ask the lender for a lower rate.
             </p>
           ) : (
             <>
@@ -240,7 +245,7 @@ export function DebtsTab({ state, update }: TabProps) {
               <p>
                 Pay {inr(budget)} every month until nothing is left: the usual amount on every debt,
                 and all the rest on the one with the highest rate.
-                {difference > 0 &&
+                {!isZero(difference) &&
                   ` Starting with the smallest debt instead costs ${inrShort(difference)} more, but the first one may close sooner.`}
               </p>
             </>
@@ -277,7 +282,7 @@ export function DebtsTab({ state, update }: TabProps) {
                   <tbody>
                     {list.map((debt, i) => (
                       <tr key={i}>
-                        <th scope="row">{debt.name || `Debt ${i + 1}`}</th>
+                        <th scope="row">{nameOf(debt, i)}</th>
                         <td>{closing(byRate.closedIn[i])}</td>
                         <td>{closing(bySize.closedIn[i])}</td>
                         {alone && <td>{closing(alone.closedIn[i])}</td>}

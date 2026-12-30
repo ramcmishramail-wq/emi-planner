@@ -15,6 +15,9 @@ export function inr(paise: Paise): string {
   return `${rupees < 0 ? MINUS : ''}₹${whole.format(Math.abs(rupees))}`;
 }
 
+/** Whether an amount would be shown as ₹0. */
+export const isZero = (paise: Paise): boolean => Math.round(paise / 100) === 0;
+
 const trim = (value: number, digits: number): string => String(Number(value.toFixed(digits)));
 
 /** Short form for headlines: ₹52.4 lakh, ₹1.25 crore. */

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { addMonths, buildSchedule } from '../engine/index.ts';
-import { describePlan, inr, inrShort, monthLabel, pct } from '../state/format.ts';
+import { describePlan, inr, inrShort, isZero, monthLabel, pct } from '../state/format.ts';
 import { MAX_KEPT, openKept, planOf, samePlan, toEngine, type LoanPlan } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { Stat } from './fields.tsx';
@@ -17,7 +17,7 @@ function figures(plan: LoanPlan) {
 }
 
 function gap(cost: number, current: number): string | undefined {
-  if (cost === current) return undefined;
+  if (isZero(cost - current)) return undefined;
   return `${inrShort(Math.abs(cost - current))} ${cost > current ? 'more' : 'less'}`;
 }
 

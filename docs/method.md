@@ -210,7 +210,7 @@ The lender pays out the loan in equal parts, one at the start of each year or ha
 
 If you pay something, it covers the unpaid interest first, and what is left over repays the loan. The first EMI is due a month after the break ends. It is worked out on everything owed by then.
 
-**Help from the government.** PM-Vidyalaxmi pays 3% a year, and PM-USP CSIS all the interest. Both cover at most ₹10 lakh of what has been paid out and not repaid, and stop 12 months after the course.
+**Help from the government.** PM-Vidyalaxmi pays 3% a year, and PM-USP CSIS all the interest. Both cover at most ₹10 lakh of what has been paid out and not repaid. They stop 12 months after the course, or when the EMIs start if that is sooner.
 
 **Ways to pay less.** Each way is compared with paying nothing until the EMIs. What you save is everything you would have paid, less everything you pay.
 

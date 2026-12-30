@@ -12,7 +12,7 @@ import {
   type SavingsWay,
   type Standing,
 } from '../engine/index.ts';
-import { duration, inr, inrShort, pct } from '../state/format.ts';
+import { duration, inr, inrShort, isZero, pct } from '../state/format.ts';
 import { LIMITS, toEngine, toParking, type PlannerState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
@@ -78,7 +78,7 @@ function Prepaying({ parking, at, leads }: Outcome) {
       </p>
     );
   }
-  if (gap > 0) {
+  if (gap > 0 && !isZero(gap)) {
     return (
       <p>
         <b>Prepaying an ordinary loan leaves you {inrShort(gap)} better off than that</b>
@@ -106,7 +106,7 @@ function Result(result: Outcome) {
   const lead = leads.overdraft[at] ?? 0;
   const share = shareToPark(parking);
   const extra = plan.overdraftEmi - plan.emi;
-  const same = Math.round(lead / 100) === 0;
+  const same = isZero(lead);
   const direction = lead > 0 ? 'better' : 'worse';
   return (
     <section className="card" aria-label="Result">

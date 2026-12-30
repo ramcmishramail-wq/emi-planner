@@ -31,7 +31,7 @@ export interface VisitProps {
   openPlan: () => void;
 }
 
-const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
+export const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   plan: PlanTab,
   check: StatementTab,
   switch: TransferTab,

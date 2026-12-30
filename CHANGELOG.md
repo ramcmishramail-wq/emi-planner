@@ -11,6 +11,12 @@
 ### Changed
 
 - A chart no longer adds an empty band below zero for a loss too small to see.
+- When your payments would not clear every debt in 50 years, Clear debts names the ones you pay too little on.
+
+### Fixed
+
+- Two choices that come to the same amount are now called the same. If your own lender matched the new one, the planner said it saves you "₹0 more than moving".
+- A no-cost EMI with no interest and no fee was said to save you ₹0.
 
 ## 2.0.0
 

@@ -1,5 +1,5 @@
 import { noCostEmi, toPaise, yearlyGrowthPct } from '../engine/index.ts';
-import { inr, pct } from '../state/format.ts';
+import { inr, isZero, pct } from '../state/format.ts';
 import { GST_PCT, LIMITS, type PlannerState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { NumberField, Stat } from './fields.tsx';
@@ -16,7 +16,9 @@ export function NoCostTab({ state, update }: TabProps) {
     fee: toPaise(offer.fee),
     gstPct: GST_PCT,
   });
-  const costs = result.extra > 0;
+  const even = isZero(result.extra);
+  const costs = !even && result.extra > 0;
+  const atOnce = `paying ${inr(toPaise(offer.cashPrice))} at once`;
   const apr = result.aprPct;
 
   return (
@@ -68,14 +70,14 @@ export function NoCostTab({ state, update }: TabProps) {
           <dl className="stats" aria-live="polite">
             <Stat
               hero
-              label={costs ? 'This EMI costs you' : 'This EMI saves you'}
-              value={inr(Math.abs(result.extra))}
-              note={`${costs ? 'more' : 'less'} than paying ${inr(toPaise(offer.cashPrice))} at once`}
+              label={costs || even ? 'This EMI costs you' : 'This EMI saves you'}
+              value={even ? 'Nothing extra' : inr(Math.abs(result.extra))}
+              note={even ? `against ${atOnce}` : `${costs ? 'more' : 'less'} than ${atOnce}`}
             />
             <Stat
               label="Instalment"
               value={inr(result.rows[0]?.instalment ?? 0)}
-              note="a month, plus GST on the interest in it"
+              note={offer.ratePct > 0 ? 'a month, plus GST on the interest in it' : 'a month'}
             />
             {costs && (
               <Stat
@@ -122,11 +124,18 @@ export function NoCostTab({ state, update }: TabProps) {
 
         <section className="card">
           <h2>Where the interest went</h2>
-          <p>
-            Your card still charges {inr(result.shopDiscount)} of interest. The shop takes that much
-            off the price, so your instalments add up to {inr(toPaise(offer.price))} and the EMI
-            looks free. You still pay {GST_PCT}% GST on the interest.
-          </p>
+          {offer.ratePct > 0 ? (
+            <p>
+              Your card still charges {inr(result.shopDiscount)} of interest. The shop takes that
+              much off the price, so your instalments add up to {inr(toPaise(offer.price))} and the
+              EMI looks free. You still pay {GST_PCT}% GST on the interest.
+            </p>
+          ) : (
+            <p>
+              At 0% there is no interest, and so no GST on it. Look for the rate in the EMI terms:
+              your card most likely charges one, even if the offer is called no-cost.
+            </p>
+          )}
           <div className="scroll" tabIndex={0} role="region" aria-label="What you pay each month">
             <table>
               <thead>

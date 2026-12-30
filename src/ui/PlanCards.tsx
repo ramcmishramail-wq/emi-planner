@@ -16,7 +16,7 @@ import {
   type RateAdjust,
   type Schedule,
 } from '../engine/index.ts';
-import { duration, inr, inrShort, monthLabel, pct } from '../state/format.ts';
+import { duration, inr, inrShort, isZero, monthLabel, pct } from '../state/format.ts';
 import { LIMITS, MAX_LIST, REPLAYS, type PlannerState, type ReplayId } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
@@ -167,7 +167,11 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
         <Stat
           label="Total interest"
           value={inrShort(replayed.totalInterest)}
-          note={`${inrShort(Math.abs(dearer))} ${dearer >= 0 ? 'more' : 'less'}`}
+          note={
+            isZero(dearer)
+              ? 'the same as without the changes'
+              : `${inrShort(Math.abs(dearer))} ${dearer > 0 ? 'more' : 'less'}`
+          }
         />
       </dl>
       {notice && (
@@ -219,7 +223,7 @@ export function InvestCard(props: TabProps & { loan: Loan; baseline: Schedule; p
         <Stat label="Invest the extra money instead" value={inrShort(result.investInstead)} />
       </dl>
       <p>
-        {gap === 0
+        {isZero(gap)
           ? 'Both leave you with the same amount'
           : `${gap > 0 ? 'Prepaying' : 'Investing'} leaves you ${inrShort(Math.abs(gap))} better off`}{' '}
         when the original loan would have closed.

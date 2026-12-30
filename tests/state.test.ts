@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { buildSchedule } from '../src/engine/index.ts';
 import {
@@ -6,6 +7,7 @@ import {
   duration,
   inr,
   inrShort,
+  isZero,
   monthLabel,
   parseAmount,
 } from '../src/state/format.ts';
@@ -66,6 +68,16 @@ describe('amounts', () => {
       '2.5L',
       '1.5Cr',
     ]);
+  });
+
+  it('knows which amounts read as nothing', async () => {
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: -200, max: 200 }),
+        (paise) => isZero(paise) === (inr(paise) === '₹0'),
+      ),
+    );
+    expect([-51, -50, 0, 49, 50].map(isZero)).toEqual([false, true, true, true, false]);
   });
 
   it('writes durations and months', () => {

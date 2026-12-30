@@ -5,7 +5,7 @@ import {
   type LendersResult,
   type TransferResult,
 } from '../engine/index.ts';
-import { duration, inr, inrShort, pct } from '../state/format.ts';
+import { duration, inr, inrShort, isZero, pct } from '../state/format.ts';
 import { LIMITS, toEngine, type PlannerState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
@@ -30,7 +30,8 @@ type TransferState = PlannerState['transfer'];
 function Verdict({ t, result }: { t: TransferState; result: LendersResult }) {
   const { months, own, next, best, leadFrom, matchPct, sameTenureSaving } = result;
   const longer = (t.newMonths ?? months) - months;
-  const difference = inrShort(Math.abs(next.netSaving - own.netSaving));
+  const gap = Math.abs(next.netSaving - own.netSaving);
+  const difference = inrShort(gap);
   const bothSave = Math.min(own.netSaving, next.netSaving) > 0;
   const [winner, other] =
     best === 'next'
@@ -42,6 +43,13 @@ function Verdict({ t, result }: { t: TransferState; result: LendersResult }) {
       <dl className="stats" aria-live="polite">
         {best === null ? (
           <Stat hero label="Neither offer saves you anything" value="Stay as you are" />
+        ) : isZero(gap) ? (
+          <Stat
+            hero
+            label="Your own lender saves you"
+            value={inrShort(own.netSaving)}
+            note="as much as moving would"
+          />
         ) : best === 'next' ? (
           <Stat
             hero
@@ -147,7 +155,7 @@ function SideBySide({ t, result }: { t: TransferState; result: LendersResult }) 
           paying more each month, so that is not counted as a saving here.
         </p>
       )}
-      {sameEmi && (
+      {sameEmi && !isZero(sameEmi.saving) && (
         <p>
           Go on paying today’s EMI of {inr(emi)} at{' '}
           {best === 'own' ? 'your lender’s new rate' : 'the new lender'}, and the loan ends in{' '}

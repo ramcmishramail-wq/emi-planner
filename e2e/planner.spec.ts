@@ -534,7 +534,8 @@ test('debts that can never be cleared are called out', async ({ page }) => {
   }
   await page.getByLabel('What you pay').selectOption('A fixed amount');
   await page.getByLabel('Payment a month').fill('2000');
-  await expect(result(page)).toContainText('never clear your debts');
+  await expect(result(page)).toContainText('would not clear your debts in 50 years');
+  await expect(result(page)).toContainText('You pay too little on Credit card.');
 });
 
 test('a debt with nothing owed is not given a closing date', async ({ page }) => {
