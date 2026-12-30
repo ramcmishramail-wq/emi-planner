@@ -1,14 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const TABS = ['Plan', 'Compare loans', 'Switch lender', 'Afford a home'];
+const TABS = [
+  'Plan',
+  'Compare loans',
+  'Switch lender',
+  'Clear debts',
+  'Under construction',
+  'Afford a home',
+];
 const result = (page: Page) => page.getByRole('region', { name: 'Result' });
 
 let problems: string[];
 test.beforeEach(async ({ page }) => {
   problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(`${m.text()} ${m.location().url}`);
+  });
   await page.goto('/');
 });
 test.afterEach(() => expect(problems).toEqual([]));
@@ -29,6 +38,17 @@ test('an invalid number is explained and never used', async ({ page }) => {
   await expect(rate).toHaveValue('8.5');
 });
 
+test('a tenure is typed in whole years and months', async ({ page }) => {
+  const tenure = page.getByRole('group', { name: 'Time left to repay' });
+  await tenure.getByLabel('Years').fill('2.5');
+  await expect(page.getByText('Enter a whole number')).toBeVisible();
+  await tenure.getByLabel('Years').fill('0');
+  await tenure.getByLabel('Months').fill('9');
+  await expect(tenure.getByLabel('Years')).toHaveValue('0');
+  await page.getByRole('button', { name: 'Remove prepayment 1' }).click();
+  await expect(result(page)).toContainText('until Sep');
+});
+
 test('a prepayment and a rate change can be added', async ({ page }) => {
   await expect(result(page)).toContainText('You save');
   await page.getByRole('button', { name: 'Add a rate change' }).click();
@@ -36,24 +56,69 @@ test('a prepayment and a rate change can be added', async ({ page }) => {
   await expect(result(page)).toContainText('EMI has to rise');
 });
 
-test('a shared link opens the same plan without replacing the saved one', async ({
-  page,
-  context,
-  browserName,
-}) => {
-  test.skip(browserName !== 'chromium');
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.getByLabel('Loan amount, or what you still owe').fill('25 lakh');
-  await page.getByRole('button', { name: 'Copy link' }).click();
-  await expect(page.getByText('Link copied')).toBeVisible();
-  const link = await page.evaluate(() => navigator.clipboard.readText());
+test.describe('sharing', () => {
+  const amount = (page: Page) => page.getByLabel('Loan amount, or what you still owe');
+  const banner = (page: Page) => page.getByRole('region', { name: 'Shared plan' });
 
-  await page.getByLabel('Loan amount, or what you still owe').fill('30 lakh');
-  const other = await context.newPage();
-  await other.goto(link);
-  await expect(other.getByLabel('Loan amount, or what you still owe')).toHaveValue('25,00,000');
+  /** Leaves the user's own plan at 30 lakh and returns a link to one of 25 lakh. */
+  async function makeLink(page: Page): Promise<string> {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await amount(page).fill('25 lakh');
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    await expect(page.getByText('Link copied')).toBeVisible();
+    await amount(page).fill('30 lakh');
+    return page.evaluate(() => navigator.clipboard.readText());
+  }
+
+  test('a linked plan can be edited without touching the saved one', async ({ page, context }) => {
+    const link = await makeLink(page);
+    const other = await context.newPage();
+    await other.goto(link);
+    await expect(amount(other)).toHaveValue('25,00,000');
+    await amount(other).fill('26 lakh');
+    await page.reload();
+    await expect(amount(page)).toHaveValue('30,00,000');
+    await other.getByRole('button', { name: 'Go to my own plan' }).click();
+    await expect(amount(other)).toHaveValue('30,00,000');
+    await expect(banner(other)).toBeHidden();
+  });
+
+  test('a linked plan can be kept', async ({ page }) => {
+    // Going to the same page with a new # does not reload it, as when pasting into an open tab.
+    await page.goto(await makeLink(page));
+    await expect(amount(page)).toHaveValue('25,00,000');
+    await page.getByRole('button', { name: 'Save as my plan' }).click();
+    await expect(banner(page)).toBeHidden();
+    await page.goto('/');
+    await page.reload();
+    await expect(amount(page)).toHaveValue('25,00,000');
+  });
+});
+
+test('a reset can be undone', async ({ page }) => {
+  const amount = page.getByLabel('Loan amount, or what you still owe');
+  await amount.fill('25 lakh');
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(amount).toHaveValue('50,00,000');
+  await page.getByRole('button', { name: 'Undo reset' }).click();
+  await expect(amount).toHaveValue('25,00,000');
+});
+
+test('nothing is sent to any other site', async ({ page }) => {
+  const hosts = new Set<string>();
+  page.on('request', (r) => hosts.add(new URL(r.url()).host));
   await page.reload();
-  await expect(page.getByLabel('Loan amount, or what you still owe')).toHaveValue('30,00,000');
+  for (const name of TABS) await page.getByRole('tab', { name }).click();
+  expect([...hosts]).toEqual(['localhost:4173']);
+  const blocked = await page.evaluate(() =>
+    fetch('https://example.com').then(
+      () => 'allowed',
+      () => 'blocked',
+    ),
+  );
+  expect(blocked).toBe('blocked');
+  // The browser logs the refusal as an error, which is the point of this test.
+  problems = problems.filter((p) => !p.includes('Content Security Policy'));
 });
 
 test('the schedule opens by year and downloads', async ({ page }) => {
@@ -78,6 +143,49 @@ test('a longer switch is flagged when it costs more', async ({ page }) => {
   await expect(result(page)).toContainText('Switching saves');
   await page.getByRole('group', { name: 'New tenure' }).getByLabel('Years').fill('28');
   await expect(result(page)).toContainText('A smaller EMI is not a saving here');
+});
+
+test('a target date can be turned into a prepayment', async ({ page }) => {
+  await page.getByRole('button', { name: 'Remove prepayment 1' }).click();
+  await page.getByRole('button', { name: 'Add this to my plan' }).click();
+  await expect(page.getByText('Your plan already does this')).toBeVisible();
+  await expect(result(page)).toContainText('finish 10 years sooner');
+});
+
+test('debts that can never be cleared are called out', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Clear debts' }).click();
+  await expect(result(page)).toContainText('Free of debt in');
+  await page.getByLabel('Extra a month, over your usual payments').fill('0');
+  for (const name of ['Personal loan', 'Bike loan']) {
+    await page.getByRole('button', { name: `Remove ${name}` }).click();
+  }
+  await page.getByLabel('Payment a month').fill('2000');
+  await expect(result(page)).toContainText('never clear your debts');
+});
+
+test('a co-owner doubles the deduction on a home under construction', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Under construction' }).click();
+  await expect(result(page)).toContainText('Paying full EMIs from the start saves');
+  await page.getByLabel('Tax regime').selectOption('Old regime');
+  const saved = page.locator('.stat', { hasText: 'Tax saved over the loan' }).locator('.value');
+  const lakh = async () => Number(/[\d.]+/.exec(await saved.innerText())?.[0]);
+  const alone = await lakh();
+  await page.getByLabel('Who owns it and pays the loan').selectOption('Two co-owners');
+  await expect.poll(lakh).toBeGreaterThan(alone * 1.3);
+});
+
+test('opens without a network after the first visit', async ({ page, context }) => {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  // Opening another file of the app must not replace the saved page.
+  await page.goto('/icon.svg');
+  await context.setOffline(true);
+  await page.goto('/');
+  await expect(result(page)).toContainText('You save');
+  await context.setOffline(false);
+  // Chrome looks for a favicon when it shows a bare image. The app's own page never does.
+  problems = problems.filter((p) => !p.endsWith('/favicon.ico'));
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
