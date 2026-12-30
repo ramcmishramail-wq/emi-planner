@@ -84,20 +84,23 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
   const { period, adjust, resetEvery } = state.replay;
   const set = (patch: Partial<PlannerState['replay']>): void =>
     update((s) => ({ ...s, replay: { ...s.replay, ...patch } }));
-  const { steady, replayed, rates } = useMemo(() => {
+  const { steady, replayed, lastChange } = useMemo(() => {
     const rateChanges = replayRepo(loan.annualRatePct, REPLAYS[period], resetEvery, adjust);
     const after = buildSchedule(loan, { ...options, rateChanges });
-    // A few months past the last change, so that the chart ends on the new level.
-    const shown = (rateChanges.at(-1)?.month ?? 1) + 6;
     return {
       steady: buildSchedule(loan, { ...options, rateChanges: [] }),
       replayed: after,
-      rates: after.rows.slice(0, shown).map((row) => row.annualRatePct),
+      // A short loan can close before the period ends.
+      lastChange: rateChanges.findLast((c) => c.month <= after.months)?.month ?? 1,
     };
   }, [loan, options, period, adjust, resetEvery]);
 
-  const top = highestEmi(replayed);
-  const rises = top > highestEmi(steady);
+  const rises = highestEmi(replayed) > highestEmi(steady);
+  /** The EMI to show: at its highest if it goes up, or once the last change is through. */
+  const emi = (s: Schedule): string =>
+    inr(rises ? highestEmi(s) : (s.rows[lastChange - 1]?.emi ?? 0));
+  // A few months past the last change, so that the chart ends on the new level.
+  const rates = replayed.rows.slice(0, lastChange + 6).map((row) => row.annualRatePct);
   const later = replayed.months - steady.months;
   const dearer = replayed.totalInterest - steady.totalInterest;
   const notice = replayed.notices[0];
@@ -136,8 +139,8 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
       <dl className="stats" aria-live="polite">
         <Stat
           label={rises ? 'Highest EMI' : 'EMI after the last change'}
-          value={inr(rises ? top : (replayed.rows.at(-2)?.emi ?? replayed.firstEmi))}
-          note={`${inr(steady.firstEmi)} at the start`}
+          value={emi(replayed)}
+          note={`${emi(steady)} without the changes`}
         />
         <Stat
           label="Loan ends"
@@ -156,9 +159,9 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
       </dl>
       {notice && (
         <p className="warn">
-          <b>A longer tenure is not enough here.</b> The loan reaches{' '}
-          {duration(Math.max(360, loan.months))}, so from {at(notice.month)} the EMI has to go up to{' '}
-          {inr(notice.emi)}.
+          <b>A longer tenure is not enough here.</b> The loan reaches its limit of{' '}
+          {duration(Math.max(360, loan.months))}, so from {at(notice.month)} the EMI has to rise as
+          well.
         </p>
       )}
       <h3>Your interest rate</h3>

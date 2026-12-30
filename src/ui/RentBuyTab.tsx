@@ -151,7 +151,7 @@ export function RentBuyTab({ state, update }: TabProps) {
   const set = (patch: Partial<Home>): void =>
     update((s) => ({ ...s, rentBuy: { ...s.rentBuy, ...patch } }));
 
-  const { input, years, limits } = useMemo(() => {
+  const { input, years, stays } = useMemo(() => {
     const { price, downPayment, upkeep, rent, ...rest } = home;
     const engine: RentBuyInput = {
       ...rest,
@@ -164,7 +164,9 @@ export function RentBuyTab({ state, update }: TabProps) {
       input: engine,
       // The chart runs to the end of the loan, or to the end of the stay if that is later.
       years: rentOrBuy({ ...engine, years: Math.max(home.years, Math.ceil(home.months / 12)) }),
-      limits: STAYS.map((stay) => whenBuyingWins({ ...engine, years: stay })),
+      stays: [...new Set([...STAYS, home.years])]
+        .sort((a, b) => a - b)
+        .map((stay) => ({ stay, limits: whenBuyingWins({ ...engine, years: stay }) })),
     };
   }, [home]);
 
@@ -283,11 +285,11 @@ export function RentBuyTab({ state, update }: TabProps) {
                 </tr>
               </thead>
               <tbody>
-                {limits.map((limit, i) => (
-                  <tr key={STAYS[i]}>
-                    <th scope="row">{STAYS[i]}&nbsp;years</th>
-                    <td>{growthText(limit)}</td>
-                    <td>{rentText(limit)}</td>
+                {stays.map(({ stay: length, limits }) => (
+                  <tr key={length}>
+                    <th scope="row">{after(length).replace(' ', '\u00a0')}</th>
+                    <td>{growthText(limits)}</td>
+                    <td>{rentText(limits)}</td>
                   </tr>
                 ))}
               </tbody>
