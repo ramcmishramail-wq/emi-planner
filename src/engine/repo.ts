@@ -1,4 +1,4 @@
-import { addMonths, monthsBetween } from './calendar.ts';
+import { addMonths, dayNumber, monthsBetween, shiftMonths } from './calendar.ts';
 import type { RateAdjust, RateChange } from './schedule.ts';
 
 /** Every change in the RBI's policy repo rate since March 2010: the day, and the new rate in percent. */
@@ -68,6 +68,29 @@ export function repoMoves({ from, to }: RepoPeriod): { count: number; points: nu
   const inside = REPO_CHANGES.filter(([day]) => day.slice(0, 7) >= from && day.slice(0, 7) <= to);
   const after = inside.at(-1)?.[1] ?? before;
   return { count: inside.length, points: Math.round((after - before) * 100) / 100 };
+}
+
+/** A lowest and a highest yearly rate, in percent. */
+export interface RateRange {
+  low: number;
+  high: number;
+}
+
+const CHANGES = REPO_CHANGES.map(([day, ratePct]) => {
+  const [year = 0, month = 0, date = 0] = day.split('-').map(Number);
+  return { day: dayNumber(year, month, date) ?? 0, ratePct };
+});
+
+/** The lowest and highest repo rate in force at any time in the `months` up to a day. */
+export function repoRange(day: number, months: number): RateRange {
+  const since = shiftMonths(day, -months);
+  let range = { low: EARLIEST, high: EARLIEST };
+  for (const { day: changed, ratePct } of CHANGES) {
+    if (changed > day) break;
+    if (changed <= since) range = { low: ratePct, high: ratePct };
+    else range = { low: Math.min(range.low, ratePct), high: Math.max(range.high, ratePct) };
+  }
+  return range;
 }
 
 /**

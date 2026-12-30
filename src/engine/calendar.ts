@@ -1,4 +1,4 @@
-/** Months are handled as 'YYYY-MM' text and plain integers, so time zones never matter. */
+/** Months are 'YYYY-MM' text and days are plain counts, so time zones never matter. */
 const PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export const isMonth = (value: string): boolean => PATTERN.test(value);
@@ -21,3 +21,26 @@ export const financialYear = (month: string): number => Math.floor((serial(month
 
 export const financialYearLabel = (startYear: number): string =>
   `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+
+const DAY_MS = 864e5;
+
+/** Days since 1 January 1970, or null if there is no such day, as with 31 April. */
+export function dayNumber(year: number, month: number, day: number): number | null {
+  const ms = Date.UTC(year, month - 1, day);
+  const date = new Date(ms);
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? ms / DAY_MS : null;
+}
+
+/** The day as 'YYYY-MM-DD'. */
+export const dayText = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
+/** The same day of the month, `count` months later, or the last day of a shorter month. */
+export function shiftMonths(day: number, count: number): number {
+  const date = new Date(day * DAY_MS);
+  const month = date.getUTCMonth() + count;
+  const last = new Date(Date.UTC(date.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  return Date.UTC(date.getUTCFullYear(), month, Math.min(date.getUTCDate(), last)) / DAY_MS;
+}
+
+export const isLeapYear = (year: number): boolean =>
+  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
