@@ -1,5 +1,16 @@
 # Changes
 
+## 1.3.0
+
+### Added
+
+- **No-cost EMI**: the discount you give up, the GST on the hidden interest and the fee, added up and shown as an APR.
+- **Compare plans**: keep up to four plans next to the one on screen.
+- The Plan tab can start from the EMI you pay instead of the time left.
+- Switch lender and Clear debts can copy the loan from the Plan tab.
+- If the page ever breaks, it offers a way back instead of a blank screen.
+- On a wide screen the inputs stay in view while you read the results.
+
 ## 1.2.0
 
 ### Added

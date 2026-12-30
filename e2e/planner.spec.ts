@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 const TABS = [
   'Plan',
   'Compare loans',
+  'No-cost EMI',
   'Switch lender',
   'Clear debts',
   'Under construction',
@@ -55,6 +56,62 @@ test('a prepayment and a rate change can be added', async ({ page }) => {
   await page.getByRole('button', { name: 'Add a rate change' }).click();
   await page.getByLabel('New rate').fill('14');
   await expect(result(page)).toContainText('EMI has to rise');
+});
+
+test('the time left can be worked out from the EMI', async ({ page }) => {
+  await page.getByRole('button', { name: 'Remove prepayment 1' }).click();
+  const before = await result(page).innerText();
+  await page.getByLabel('What I know about it').selectOption('The EMI I pay');
+  // Changing how the loan is described does not change the loan.
+  await expect(page.getByLabel('EMI you pay now')).toHaveValue('43,392');
+  expect(await result(page).innerText()).toBe(before);
+  await page.getByLabel('EMI you pay now').fill('50,000');
+  await expect(page.getByText('Closes the loan in 14 years 7 months')).toBeVisible();
+  // A larger loan can make the EMI too small.
+  await page.getByLabel('Loan amount, or what you still owe').fill('90 lakh');
+  await expect(page.getByText('This EMI is too small for the loan')).toBeVisible();
+  await page.getByLabel('Loan amount, or what you still owe').fill('50 lakh');
+  await page.getByLabel('What I know about it').selectOption('How long is left');
+  const tenure = page.getByRole('group', { name: 'Time left to repay' });
+  await expect(tenure.getByLabel('Years')).toHaveValue('14');
+  await expect(tenure.getByLabel('Months')).toHaveValue('7');
+});
+
+test('plans can be kept, compared and opened again', async ({ page }) => {
+  const card = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Compare plans' }),
+  });
+  const stepUp = page.getByLabel('Raise the EMI every year by');
+  await card.getByRole('button', { name: 'Keep this plan' }).click();
+  await expect(card.getByRole('button', { name: 'This plan is kept' })).toBeDisabled();
+  await stepUp.fill('5');
+  await expect(card.getByRole('listitem').first()).toContainText('EMI up 5% a year');
+  await expect(card.getByRole('listitem').nth(1)).toContainText('more');
+  await card.getByRole('button', { name: 'Open plan 1' }).click();
+  await expect(stepUp).toHaveValue('0');
+  // The plan it replaced took its place, and both are still there after a reload.
+  await page.reload();
+  await expect(card.getByRole('listitem').nth(1)).toContainText('EMI up 5% a year');
+  await card.getByRole('button', { name: 'Remove plan 1' }).click();
+  await expect(card.getByRole('listitem')).toHaveCount(0);
+});
+
+test('the loan can be carried to other tools', async ({ page }) => {
+  await page.getByLabel('Loan amount, or what you still owe').fill('33 lakh');
+  await page.getByRole('tab', { name: 'Switch lender' }).click();
+  await page.getByRole('button', { name: 'Copy my loan from Plan' }).click();
+  await expect(page.getByLabel('Amount you still owe')).toHaveValue('33,00,000');
+  await expect(page.getByRole('button', { name: 'Copy my loan from Plan' })).toBeHidden();
+  await page.getByRole('tab', { name: 'Clear debts' }).click();
+  await page.getByRole('button', { name: 'Add my loan from Plan' }).click();
+  await expect(page.getByLabel('Payment a month').last()).toHaveValue('28,639');
+});
+
+test('a no-cost EMI shows what it really costs', async ({ page }) => {
+  await page.getByRole('tab', { name: 'No-cost EMI' }).click();
+  await expect(result(page)).toContainText('This EMI costs you₹3,692');
+  await page.getByLabel('Price if you pay at once').fill('62,000');
+  await expect(result(page)).toContainText('This EMI saves you₹1,308');
 });
 
 test.describe('sharing', () => {

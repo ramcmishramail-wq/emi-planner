@@ -5,6 +5,8 @@ import {
   evaluateOffer,
   flatToReducingPct,
   monthlyInterest,
+  monthsFor,
+  noCostEmi,
   prepayOrInvest,
   rawEmi,
   rentOrBuy,
@@ -41,6 +43,11 @@ describe('the examples in docs/method.md', () => {
   it('EMI', () => {
     says(`works out to ${exact(Math.round(rawEmi(loan.principal, 8.5, 240)))}`);
     says(`so the EMI is ${inr(plain.firstEmi)}`);
+  });
+
+  it('a known EMI', () => {
+    const months = monthsFor(loan.principal, 8.5, toPaise(50_000));
+    says(`Paying ₹50,000 a month closes the same loan in ${months} months`);
   });
 
   it('month by month', () => {
@@ -89,6 +96,13 @@ describe('the examples in docs/method.md', () => {
       (x) => `${pct(x.annualRatePct)} at the ${x.month}th`,
     );
     says(`go to ${a} EMI, ${b}, ${c} and ${d}.`);
+  });
+
+  it('a no-cost EMI', () => {
+    const price = toPaise(30_000);
+    const offer = { price, cashPrice: price, months: 3, ratePct: 15, fee: 0, gstPct: 18 };
+    const { shopDiscount, gst } = noCostEmi(offer);
+    says(`hide ${exact(shopDiscount)} of interest. The GST on it comes to ${exact(gst)}`);
   });
 
   it('APR and flat rates', () => {

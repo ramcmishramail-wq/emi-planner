@@ -1,14 +1,16 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 270 random cases.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 300 random cases.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
 - [Month by month](#month-by-month)
 - [Rate changes](#rate-changes)
 - [Prepayments and EMI increases](#prepayments-and-emi-increases)
+- [Comparing plans](#comparing-plans)
 - [Replaying the RBI's rate changes](#replaying-the-rbis-rate-changes)
 - [APR and flat rates](#apr-and-flat-rates)
+- [No-cost EMI](#no-cost-emi)
 - [Prepay or invest](#prepay-or-invest)
 - [Switching lender](#switching-lender)
 - [Several debts](#several-debts)
@@ -36,6 +38,10 @@ $$n = \frac{-\ln(1 - P \, r / \text{EMI})}{\ln(1 + r)}$$
 rounded up to a whole month. If less than a ten-thousandth of a month is left over, it goes into the last instalment instead of adding a month. If the EMI is no more than the first month's interest, the loan is never repaid.
 
 > **Example.** ₹50 lakh at 8.5% for 20 years works out to ₹43,391.16, so the EMI is ₹43,392.
+
+You can give the EMI you pay instead of the time left. The second formula then gives the months, and the schedule keeps your EMI. An EMI that would take more than 40 years is raised to the one that takes 40.
+
+> **Example.** Paying ₹50,000 a month closes the same loan in 175 months.
 
 ## Month by month
 
@@ -79,6 +85,10 @@ Money saved is everything paid without extra payments, less everything paid with
 
 > **Example.** Prepaying ₹1 lakh with every 12th EMI saves ₹18,55,193.03 and closes the loan in 168 months instead of 240.
 
+## Comparing plans
+
+Kept plans are compared by what each loan costs, its interest plus any prepayment charges, and not by "money saved". Each plan saves money against its own loan without extra payments, so savings on two different loans or EMIs can't be compared.
+
 ## Replaying the RBI's rate changes
 
 The planner holds every change in the repo rate since March 2010, taken from [this list](https://krore.in/blog/repo-rate-history-india-every-rbi-change-since-2001-tested) and compared with [a second one](https://helloaccounting.in/rbi-rates/repo-rate-history). To add a new change, put one line in [`src/engine/repo.ts`](../src/engine/repo.ts).
@@ -98,6 +108,20 @@ A flat rate charges interest on the original loan for the whole tenure. The plan
 > **Example.** The RBI's own illustration: ₹20,000 at 15% for 24 months with ₹400 of fees has an EMI of ₹970 and an APR of 17.07%.
 >
 > A flat 7.5% for 48 months is the same as 13.51% on a reducing balance.
+
+## No-cost EMI
+
+The card issuer does charge interest on a "no-cost" EMI. The shop hides it: it takes the interest off the price it is paid, so your instalments still add up to the full price.
+
+The instalment is the price divided by the number of months. What the card lends is the amount those instalments repay at the card's rate, and the difference is the interest the shop bears. You pay three things on top:
+
+- 18% GST on the interest inside each instalment,
+- the processing fee and its GST, with the first instalment,
+- any cash or card discount you would have had by paying at once.
+
+The APR is worked out on the price for paying at once, because that is the money the EMI saves you from handing over today.
+
+> **Example.** [ClearTax's example](https://cleartax.in/s/gst-on-no-cost-emi) is a ₹30,000 phone over 3 months at 15%. The instalments are ₹10,000 each and hide ₹734.67 of interest. The GST on it comes to ₹132.24.
 
 ## Prepay or invest
 

@@ -10,9 +10,10 @@ It runs entirely in the browser. There is no server, no account and no tracking,
 
 ## What it does
 
-- **Plan.** Interest and time saved by one-off, monthly or yearly prepayments, or by raising the EMI each year. Add rate changes, find the extra payment that finishes the loan by a date, weigh prepaying against investing, and download the full schedule.
+- **Plan.** Interest and time saved by one-off, monthly or yearly prepayments, or by raising the EMI each year. Start from the time left or from the EMI you pay. Add rate changes, find the extra payment that finishes the loan by a date, weigh prepaying against investing, and download the full schedule. Keep up to four plans and compare them.
 - **Rate history.** Replay the RBI's real rate changes on your loan, such as the 13 rises of 2010 to 2011, and see how high the EMI would go.
 - **Compare loans.** The APR of up to four offers, with fees and GST included. Flat rates are converted, so a "7.5% flat" loan shows up as the 13.5% loan it is.
+- **No-cost EMI.** What a "no-cost" offer really costs once you count the cash discount you give up, GST on the hidden interest and the fee, shown as an APR.
 - **Switch lender.** The net saving from a balance transfer and the month it pays for itself. It warns you when a smaller EMI costs more in the end.
 - **Clear debts.** How soon you can be free of several debts by paying the highest rate first, against starting with the smallest or paying only the usual amounts.
 - **Under construction.** A loan the bank releases in stages: interest only until you get the home, or full EMIs from the start.
@@ -55,7 +56,7 @@ npm run dev
 ## Checks
 
 - The engine reproduces the RBI's own worked example: ₹20,000 at 15% for 24 months with ₹400 of fees gives a ₹970 EMI and a 17.07% APR.
-- A [second program](tests/reference/reference.py), written separately in Python with exact fractions, works out 270 random cases across every tool, tax included. The planner must match each one to within a paisa.
+- A [second program](tests/reference/reference.py), written separately in Python with exact fractions, works out 300 random cases across every tool, tax included. The planner must match each one to within a paisa.
 - Every figure quoted in the method document is recalculated by a test.
 - Property tests build hundreds of random loans, debts and construction plans. Each must close at zero, on time, with every row balancing.
 - Browser tests run on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tab. One checks that the page contacts no other site, and one that it opens offline.
@@ -71,6 +72,7 @@ Checked in December 2026. Rules change, so check them before you act.
 | Choice of a higher EMI, a longer tenure or both when a floating rate resets                               | [RBI circular on floating rate resets](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=12529&Mode=0)                                                                                 |
 | Repo rate changes since March 2010                                                                        | [krore.in](https://krore.in/blog/repo-rate-history-india-every-rbi-change-since-2001-tested), compared with [helloaccounting.in](https://helloaccounting.in/rbi-rates/repo-rate-history)     |
 | New floating-rate home loans from banks follow an outside benchmark, reset at least every three months    | [RBI circular, September 2019](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11677)                                                                                                |
+| 18% GST on the interest and the fee of a credit card EMI, and interest hidden by a shop discount          | [HDFC Bank's EMI terms](https://www.hdfc.bank.in/easyemi/credit-card) and [ClearTax](https://cleartax.in/s/gst-on-no-cost-emi)                                                               |
 | APR and Key Facts Statement                                                                               | [RBI circular](https://www.rbi.org.in/Scripts/FS_Notification.aspx?Id=12663) and its [worked example](https://www.rbi.org.in/hindi1/Upload/content/PDFs/KFS15042024_AN2.pdf) (Hindi edition) |
 | Home loan ceilings of 90%, 80% and 75%                                                                    | [Summary by Ujjivan Small Finance Bank](https://ujjivansfb.bank.in/banking-blogs/home-loan/rbi-home-loan-guidelines-repo-rate-ltv). Not checked against the RBI text for commercial banks.   |
 | ₹2 lakh of interest on a home you live in, ₹30,000 if it is completed late, and the five-year instalments | [Income-tax Act, 2025, section 22](https://www.incometaxindia.gov.in/w/section-22-218)                                                                                                       |
