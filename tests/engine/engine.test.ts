@@ -4,6 +4,7 @@ import {
   affordability,
   aprPct,
   buildSchedule,
+  compareLenders,
   emiFor,
   evaluateOffer,
   evaluateTransfer,
@@ -11,6 +12,7 @@ import {
   financialYearLabel,
   flatToReducingPct,
   isMonth,
+  leadsFrom,
   monthlyGrowth,
   monthlyInterest,
   monthlyIrr,
@@ -20,12 +22,14 @@ import {
   prepayOrInvest,
   principalFor,
   rateShocks,
+  rateToMatch,
   rawEmi,
   scheduleToCsv,
   toPaise,
   yearlyGrowthPct,
   type Loan,
   type PlanOptions,
+  type Schedule,
 } from '../../src/engine/index.ts';
 
 const LAKH = toPaise(100_000);
@@ -224,22 +228,37 @@ describe('IRR', () => {
   });
 });
 
+const loan = (lakhs: number, annualRatePct: number, months: number): Loan => ({
+  principal: lakhs * LAKH,
+  annualRatePct,
+  months,
+  firstEmi: '2027-01',
+});
+
 describe('transfer', () => {
   const base = { outstanding: 40 * LAKH, currentRatePct: 9.5, monthsLeft: 180, cost: 40_000_00 };
 
-  it('breaks even when the saving has covered the cost', () => {
+  it('breaks even when the interest saved has covered the cost', () => {
     const t = evaluateTransfer({ ...base, newRatePct: 8.5, newMonths: 180 });
     expect(t.netSaving).toBe(t.currentInterest - t.newInterest - base.cost);
     const m = t.breakEvenMonth;
     expect(m).not.toBeNull();
-    expect(t.cumulative[m ?? 0]).toBeGreaterThanOrEqual(0);
-    expect(t.cumulative[(m ?? 1) - 1]).toBeLessThan(0);
+    expect(t.ahead[m ?? 0]).toBeGreaterThanOrEqual(0);
+    expect(t.ahead[(m ?? 1) - 1]).toBeLessThan(0);
   });
 
-  it('warns that a lower EMI over a longer tenure can lose money', () => {
+  it('counts what is still owed, so a small EMI does not look like a gain', () => {
     const t = evaluateTransfer({ ...base, newRatePct: 9.25, newMonths: 300 });
+    const now = buildSchedule(loan(40, 9.5, 180));
+    const next = buildSchedule(loan(40, 9.25, 300));
+    const spent = (s: Schedule, month: number): number =>
+      s.rows.slice(0, month).reduce((sum, row) => sum + row.emi, 0) +
+      (s.rows[month - 1]?.closing ?? 0);
+    for (const month of [1, 12, 60, 180, 240, 300]) {
+      expect(t.ahead[month]).toBe(spent(now, month) - spent(next, month) - base.cost);
+    }
     expect(t.newEmi).toBeLessThan(t.currentEmi);
-    expect(t.netSaving).toBeLessThan(0);
+    expect(Math.max(...t.ahead)).toBeLessThan(0);
     expect(t.breakEvenMonth).toBeNull();
   });
 
@@ -247,6 +266,94 @@ describe('transfer', () => {
     const t = evaluateTransfer({ ...base, cost: 0, newRatePct: 9.5, newMonths: 180 });
     expect(t.netSaving).toBe(0);
     expect(t.breakEvenMonth).toBeNull();
+  });
+
+  it('a lead counts only from the month after which it lasts', () => {
+    expect(leadsFrom([-1, 2, -3, 4, 5])).toBe(3);
+    expect(leadsFrom([5, 4, -1])).toBeNull();
+    // A list that has ended stays at its last value.
+    expect(leadsFrom([-5, 0, 5], [-1])).toBe(1);
+    expect(leadsFrom([0], [1, 1, -1])).toBe(2);
+    expect(leadsFrom([3, 3], [3])).toBeNull();
+  });
+});
+
+describe('asking your own lender first', () => {
+  const input = {
+    outstanding: 40 * LAKH,
+    currentRatePct: 9.25,
+    monthsLeft: 180,
+    own: { ratePct: 8.75, cost: 5_900_00 },
+    next: { ratePct: 8.5, months: 180, cost: 35_000_00 },
+  };
+
+  it('finds the best offer, and how long it takes to get ahead of the other', () => {
+    const r = compareLenders(input);
+    expect(r.best).toBe('next');
+    const lead = (month: number): number => (r.next.ahead[month] ?? 0) - (r.own.ahead[month] ?? 0);
+    expect(r.leadFrom).toBe(36);
+    expect(lead(35)).toBeLessThan(0);
+    expect(lead(36)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('gives the highest rate at which your own lender saves as much as moving', () => {
+    const { matchPct, sameTenureSaving } = compareLenders(input);
+    const saves = (ratePct: number): number =>
+      compareLenders({ ...input, own: { ...input.own, ratePct } }).own.netSaving;
+    expect(matchPct).toBe(8.56);
+    expect(saves(8.56)).toBeGreaterThanOrEqual(sameTenureSaving);
+    expect(saves(8.57)).toBeLessThan(sameTenureSaving);
+    // At that rate there is no reason to move.
+    expect(compareLenders({ ...input, own: { ...input.own, ratePct: 8.56 } }).best).toBe('own');
+  });
+
+  it('does not credit a new lender with what repaying sooner saves', () => {
+    const sooner = compareLenders({ ...input, next: { ...input.next, months: 120 } });
+    expect(sooner.months).toBe(120);
+    expect(sooner.own).toEqual(compareLenders({ ...input, monthsLeft: 120 }).own);
+    expect(sooner.next.netSaving).toBeLessThan(compareLenders(input).next.netSaving);
+    // The EMI is higher than today's, so there is nothing to go on paying.
+    expect(sooner.sameEmi).toBeNull();
+    expect(sooner.emi).toBe(41_168_00);
+  });
+
+  it('keeps the time left with your own lender when the new tenure is longer', () => {
+    const longer = compareLenders({ ...input, next: { ...input.next, months: 240 } });
+    const usual = compareLenders(input);
+    expect(longer.own).toEqual(usual.own);
+    expect(longer.best).toBe('own');
+    expect(longer.next.netSaving).toBeLessThan(0);
+    expect(longer.sameTenureSaving).toBe(usual.next.netSaving);
+    expect(longer.matchPct).toBe(usual.matchPct);
+  });
+
+  it('shows what going on with the old EMI saves', () => {
+    const { emi, sameEmi } = compareLenders(input);
+    const plan = buildSchedule(loan(40, 8.5, 180), {
+      prepayments: [{ amount: emi - 39_390_00, month: 1, everyMonths: 1, adjust: 'tenure' }],
+    });
+    // Paying the difference as a prepayment every month comes to the same thing.
+    expect(sameEmi?.months).toBe(plan.months);
+    expect(sameEmi?.saving).toBe(
+      buildSchedule(loan(40, 8.5, 180)).totalInterest - plan.totalInterest,
+    );
+  });
+
+  it('says so when neither offer is worth its cost', () => {
+    const r = compareLenders({
+      ...input,
+      own: { ratePct: 9.24, cost: 5_900_00 },
+      next: { ratePct: 9.2, months: 180, cost: 35_000_00 },
+    });
+    expect(r).toMatchObject({ best: null, leadFrom: null, matchPct: null, sameEmi: null });
+  });
+
+  it('gives no rate when the fee alone is more than all the interest', () => {
+    const ask = { outstanding: LAKH, currentRatePct: 9, monthsLeft: 12, cost: 0 };
+    expect(rateToMatch(ask, 0)).toBe(9);
+    // 8.2 x 100 is 819.9999999999999 in binary.
+    expect(rateToMatch({ ...ask, currentRatePct: 8.2 }, 0)).toBe(8.2);
+    expect(rateToMatch(ask, 10_000_00)).toBeNull();
   });
 });
 

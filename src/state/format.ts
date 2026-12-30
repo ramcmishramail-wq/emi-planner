@@ -6,11 +6,13 @@ const LAKH = 1e5;
 const CRORE = 1e7;
 /** Keeps a figure and its unit on one line. */
 const NBSP = '\u00a0';
+/** A minus sign and an invisible joiner. Without that, a line can break between − and ₹. */
+const MINUS = '−\u2060';
 
 /** Full amount with Indian digit grouping: ₹12,34,567. */
 export function inr(paise: Paise): string {
   const rupees = Math.round(paise / 100);
-  return `${rupees < 0 ? '−' : ''}₹${whole.format(Math.abs(rupees))}`;
+  return `${rupees < 0 ? MINUS : ''}₹${whole.format(Math.abs(rupees))}`;
 }
 
 const trim = (value: number, digits: number): string => String(Number(value.toFixed(digits)));
@@ -18,7 +20,7 @@ const trim = (value: number, digits: number): string => String(Number(value.toFi
 /** Short form for headlines: ₹52.4 lakh, ₹1.25 crore. */
 export function inrShort(paise: Paise): string {
   const rupees = Math.abs(paise / 100);
-  const sign = paise < 0 ? '−' : '';
+  const sign = paise < 0 ? MINUS : '';
   // The cut-off sits below one crore so that 99.996 lakh is not shown as "100 lakh".
   if (rupees >= CRORE - 500) return `${sign}₹${trim(rupees / CRORE, 2)}${NBSP}crore`;
   if (rupees >= LAKH) return `${sign}₹${trim(rupees / LAKH, 2)}${NBSP}lakh`;
@@ -95,7 +97,7 @@ const UNITS = new Map([
 export function parseAmount(text: string): number | null {
   const plain = text
     .toLowerCase()
-    .replace(/[₹,\s%]/g, '')
+    .replace(/[₹,\s%\u2060]/g, '')
     .replace(/^(rs\.?|inr)|\/-$/g, '')
     .replace('−', '-');
   const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z]*)$/.exec(plain);

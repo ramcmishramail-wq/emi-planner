@@ -87,8 +87,12 @@ export interface PlannerState extends LoanPlan {
     outstanding: number;
     currentRatePct: number;
     monthsLeft: number;
+    /** A lower rate from the lender you have now, and what it charges for that. */
+    ownRatePct: number;
+    ownCost: number;
     newRatePct: number;
-    newMonths: number;
+    /** Null: the time left on the loan you have. */
+    newMonths: number | null;
     cost: number;
   };
   afford: {
@@ -260,8 +264,10 @@ export function defaultState(today: Date): PlannerState {
       outstanding: 40_00_000,
       currentRatePct: 9.25,
       monthsLeft: 180,
+      ownRatePct: 8.75,
+      ownCost: 5_900,
       newRatePct: 8.5,
-      newMonths: 180,
+      newMonths: null,
       cost: 35_000,
     },
     afford: {
@@ -339,6 +345,25 @@ function sanitizePlan(s: Bag, d: LoanPlan): LoanPlan {
   };
 }
 
+function sanitizeTransfer(t: Bag, d: PlannerState['transfer']): PlannerState['transfer'] {
+  const currentRatePct = num(t.currentRatePct, LIMITS.rate, d.currentRatePct);
+  const monthsLeft = int(t.monthsLeft, LIMITS.months, d.monthsLeft);
+  // Versions before 1.8 did not ask what your own lender offers, and no offer is made up here.
+  // They also kept the new tenure apart from the time left when the two were the same.
+  const old = typeof t.currentRatePct === 'number' && t.ownRatePct === undefined;
+  const sameTenure = typeof t.newMonths !== 'number' || (old && t.newMonths === monthsLeft);
+  return {
+    outstanding: num(t.outstanding, LIMITS.amount, d.outstanding),
+    currentRatePct,
+    monthsLeft,
+    ownRatePct: old ? currentRatePct : num(t.ownRatePct, LIMITS.rate, d.ownRatePct),
+    ownCost: old ? 0 : num(t.ownCost, LIMITS.money, d.ownCost),
+    newRatePct: num(t.newRatePct, LIMITS.rate, d.newRatePct),
+    newMonths: sameTenure ? null : int(t.newMonths, LIMITS.months, monthsLeft),
+    cost: num(t.cost, LIMITS.money, d.cost),
+  };
+}
+
 /**
  * Rebuilds a state from untrusted data: a shared link, or storage written by an
  * older version. Any field that is missing or out of range falls back to its default.
@@ -352,7 +377,6 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
   const build = bag(s.build);
   const check = bag(s.check);
   const noCost = bag(s.noCost);
-  const transfer = bag(s.transfer);
   const afford = bag(s.afford);
   const home = bag(s.rentBuy);
   const d = defaults;
@@ -438,14 +462,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
       ratePct: num(noCost.ratePct, LIMITS.rate, d.noCost.ratePct),
       fee: num(noCost.fee, LIMITS.money, d.noCost.fee),
     },
-    transfer: {
-      outstanding: num(transfer.outstanding, LIMITS.amount, d.transfer.outstanding),
-      currentRatePct: num(transfer.currentRatePct, LIMITS.rate, d.transfer.currentRatePct),
-      monthsLeft: int(transfer.monthsLeft, LIMITS.months, d.transfer.monthsLeft),
-      newRatePct: num(transfer.newRatePct, LIMITS.rate, d.transfer.newRatePct),
-      newMonths: int(transfer.newMonths, LIMITS.months, d.transfer.newMonths),
-      cost: num(transfer.cost, LIMITS.money, d.transfer.cost),
-    },
+    transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     afford: {
       income: num(afford.income, LIMITS.money, d.afford.income),
       existingEmis: num(afford.existingEmis, LIMITS.money, d.afford.existingEmis),

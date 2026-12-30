@@ -14,7 +14,7 @@ from calendar import isleap, monthrange
 from datetime import date, timedelta
 from decimal import Decimal, getcontext
 from fractions import Fraction
-from itertools import chain
+from itertools import accumulate, chain
 from math import ceil, floor
 from pathlib import Path
 
@@ -181,9 +181,9 @@ def apr(received, payments):
     return float(low * 1200)
 
 
-def repay(principal, rate, months):
+def repay(principal, rate, months, emi=None):
     """Payments and closing balances of a plain loan."""
-    emi = instalment(principal, rate, months)
+    emi = emi or instalment(principal, rate, months)
     balance, payments, balances = principal, [], []
     while balance > 0:
         due = balance + paise(balance * monthly(rate))
@@ -348,16 +348,74 @@ def rent_or_buy(case):
     }
 
 
+def position(principal, rate, months):
+    """After each month, what has been paid so far and what is still owed, added up."""
+    payments, balances = repay(principal, rate, months)
+    return [principal, *(paid + owed for paid, owed in zip(accumulate(payments), balances))]
+
+
+def gains(now, new, cost):
+    """After each month, how much better off a borrower is who clears the loan then."""
+    end = max(len(now), len(new))
+    # A loan that has ended costs nothing more.
+    now, new = ([*x, *[x[-1]] * (end - len(x))] for x in (now, new))
+    return [a - b - cost for a, b in zip(now, new)]
+
+
+def ahead_for_good(lead):
+    """The first month from which a lead is never lost again. None if there never is a difference."""
+    kept = [m for m in range(len(lead)) if min(lead[m:]) >= 0]
+    return kept[0] if kept and any(lead) else None
+
+
 def transfer(case):
-    old, _ = repay(case["owed"], case["oldRate"], case["oldMonths"])
-    new, _ = repay(case["owed"], case["newRate"], case["newMonths"])
-    total, running = -case["cost"], [-case["cost"]]
-    for month in range(max(len(old), len(new))):
-        total += (old[month] if month < len(old) else 0) - (new[month] if month < len(new) else 0)
-        running.append(total)
-    ahead = [m for m in range(len(running)) if min(running[m:]) >= 0]
-    # A switch that changes nothing never gets ahead.
-    return {"net": total, "ahead": ahead[0] if ahead and any(running) else None}
+    now = position(case["owed"], case["oldRate"], case["oldMonths"])
+    gain = gains(now, position(case["owed"], case["newRate"], case["newMonths"]), case["cost"])
+    return {"net": gain[-1], "ahead": ahead_for_good(gain)}
+
+
+def lenders(case):
+    """Staying as you are, a lower rate from the same lender, and a new lender."""
+    owed, rate, left = case["owed"], case["rate"], case["left"]
+    months = min(left, case["newMonths"])
+    now = position(owed, rate, months)
+    own = gains(now, position(owed, case["ownRate"], months), case["ownCost"])
+    new = gains(now, position(owed, case["newRate"], case["newMonths"]), case["cost"])
+    same = gains(now, position(owed, case["newRate"], months), case["cost"])[-1]
+    best = max([(own[-1], "own"), (new[-1], "next")], key=lambda x: x[0])
+    best = best[1] if best[0] > 0 else None
+    out = {
+        "own": {"net": own[-1], "ahead": ahead_for_good(own)},
+        "next": {"net": new[-1], "ahead": ahead_for_good(new)},
+        "best": best,
+        "sameTenure": same,
+        "lead": None,
+        "match": None,
+        "sameEmi": None,
+    }
+    if same > 0:
+
+        def as_good(hundredths):
+            asked = position(owed, hundredths / 100, months)
+            return now[-1] - asked[-1] - case["ownCost"] >= same
+
+        low, high = 0, floor(exact(rate) * 100) + 1
+        if as_good(0):
+            while high - low > 1:
+                middle = (low + high) // 2
+                low, high = (middle, high) if as_good(middle) else (low, middle)
+            out["match"] = low / 100
+    if best:
+        a, b = (own, new) if best == "own" else (new, own)
+        a, b = ([*x, *[x[-1]] * (max(len(a), len(b)) - len(x))] for x in (a, b))
+        out["lead"] = ahead_for_good([x - y for x, y in zip(a, b)])
+        lower, time = (case["ownRate"], months) if best == "own" else (case["newRate"], case["newMonths"])
+        usual, _ = repay(owed, lower, time)
+        today = repay(owed, rate, left)[0][0]
+        if today > usual[0]:
+            kept, _ = repay(owed, lower, months_needed(owed, lower, today), today)
+            out["sameEmi"] = {"months": len(kept), "saving": sum(usual) - sum(kept)}
+    return out
 
 
 def afford(case):
@@ -980,6 +1038,57 @@ def credit_cards(rng):
             yield "debts", {"debts": [card], "extra": 0, "order": None}
 
 
+def offers_of_a_lower_rate(rng):
+    """Loans with an offer from the same lender and one from a new one: 40 random, 21 unusual."""
+    for _ in range(40):
+        rate = rng.randrange(8 * 20, 14 * 20) / 20
+        left = rng.randrange(12, 300)
+        yield "lenders", {
+            "owed": rng.randrange(1_00_000, 1_00_00_000) * 100,
+            "rate": rate,
+            "left": left,
+            "ownRate": round(rate - rng.randrange(0, 30) / 20, 2),
+            "ownCost": rng.randrange(0, 25_000) * 100,
+            "newRate": round(rate - rng.randrange(0, 50) / 20, 2),
+            "newMonths": rng.choice([left, rng.randrange(12, 361)]),
+            "cost": rng.randrange(0, 1_00_000) * 100,
+        }
+    usual = {
+        "owed": 40_00_000 * 100,
+        "rate": 9.25,
+        "left": 180,
+        "ownRate": 8.75,
+        "ownCost": 5_900 * 100,
+        "newRate": 8.5,
+        "newMonths": 180,
+        "cost": 35_000 * 100,
+    }
+    for change in [
+        {},
+        {"ownRate": 9.25, "ownCost": 0, "newRate": 9.25, "cost": 0},
+        {"ownRate": 9.25, "ownCost": 0},
+        {"ownRate": 8.5, "ownCost": 35_000 * 100},
+        {"ownRate": 8.56},
+        {"ownRate": 9.5, "newRate": 9.75},
+        {"newRate": 9.2, "ownRate": 9.24},
+        {"newMonths": 240},
+        {"newMonths": 181},
+        {"newMonths": 480, "newRate": 7},
+        {"newMonths": 120},
+        {"newMonths": 174},
+        {"newMonths": 1},
+        {"left": 1},
+        {"left": 480, "newMonths": 480, "newRate": 0},
+        {"left": 360, "rate": 60, "ownRate": 59.99},
+        {"rate": 0, "ownRate": 0, "newRate": 0},
+        {"rate": 9.255, "ownRate": 8.123, "newRate": 8.1234},
+        {"ownCost": 4_00_000 * 100},
+        {"ownCost": 35_00_000 * 100},
+        {"owed": 100_00_00_000 * 100},
+    ]:
+        yield "lenders", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1018,6 +1127,7 @@ SOLVE = {
     "constructions": construction,
     "homes": rent_or_buy,
     "transfers": transfer,
+    "lenders": lenders,
     "budgets": afford,
     "taxes": tax,
     "cards": card_emi,
@@ -1028,7 +1138,7 @@ SOLVE = {
 def cases():
     out = {name: [] for name in SOLVE}
     rng = random.Random(20261230)
-    for name, case in chain(everyday(rng), unusual(), credit_cards(rng)):
+    for name, case in chain(everyday(rng), unusual(), credit_cards(rng), offers_of_a_lower_rate(rng)):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out
 

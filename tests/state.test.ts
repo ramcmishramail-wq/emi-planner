@@ -41,6 +41,8 @@ describe('amounts', () => {
     ['.5', 0.5],
     ['-3', -3],
     ['−2.5%', -2.5],
+    // As the planner writes it, copied and pasted back.
+    ['−\u2060₹500', -500],
   ])('reads %s', (text, value) => expect(parseAmount(text)).toBe(value));
 
   it.each(['', '-', 'abc', 'Rs', '5 dollars', '5-', '1.2.3', '5constructor'])(
@@ -50,10 +52,10 @@ describe('amounts', () => {
 
   it('uses Indian grouping and units', () => {
     expect(inr(1234567_00)).toBe('₹12,34,567');
-    expect(inr(-500_00)).toBe('−₹500');
+    expect(inr(-500_00)).toBe('−\u2060₹500');
     expect(inrShort(52_40_000_00)).toBe('₹52.4\u00a0lakh');
     expect(inrShort(99_99_800_00)).toBe('₹1\u00a0crore');
-    expect(inrShort(-1_25_00_000_00)).toBe('−₹1.25\u00a0crore');
+    expect(inrShort(-1_25_00_000_00)).toBe('−\u2060₹1.25\u00a0crore');
     expect(inrShort(900_00)).toBe('₹900');
     expect([0, 5000_00, 2_50_000_00, 1_50_00_000_00].map(axisMoney)).toEqual([
       '0',
@@ -145,6 +147,23 @@ describe('saved and shared plans', () => {
       { from: '2027-06', sharePct: 0 },
       { from: defaults.build.start, sharePct: 40 },
     ]);
+  });
+
+  it('put no words in your lender’s mouth when they are older than its offer', () => {
+    const saved = { outstanding: 7_00_000, currentRatePct: 10, monthsLeft: 90, newRatePct: 9 };
+    const read = (transfer: object) => sanitize({ transfer }, defaults).transfer;
+    const old = { ...saved, cost: 9_000, newMonths: 90 };
+    const same = { ...old, ownRatePct: 10, ownCost: 0, newMonths: null };
+    expect(read(old)).toEqual(same);
+    expect(read({ ...old, newMonths: 120 })).toEqual({ ...same, newMonths: 120 });
+    // Since then the offer and the choice of a tenure are kept as they are.
+    const offer = { ...old, ownRatePct: 9.5, ownCost: 1_180 };
+    expect(read(offer)).toEqual(offer);
+    expect(read({ ...offer, newMonths: null })).toEqual({ ...offer, newMonths: null });
+    expect(read({ ...offer, newMonths: 0.5, ownRatePct: 'low' })).toEqual({
+      ...offer,
+      ownRatePct: defaults.transfer.ownRatePct,
+    });
   });
 });
 

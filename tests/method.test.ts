@@ -4,6 +4,7 @@ import {
   buildSchedule,
   chargedRates,
   checkInterest,
+  compareLenders,
   costPct,
   dayText,
   evaluateOffer,
@@ -24,12 +25,13 @@ import {
   whenBuyingWins,
   type Debt,
   type DebtPlan,
+  type LendersResult,
   type Loan,
   type RateAdjust,
   type RentBuyInput,
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
-import { inr, inrShort, pct } from '../src/state/format.ts';
+import { duration, inr, inrShort, pct } from '../src/state/format.ts';
 import { defaultState } from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
@@ -146,6 +148,39 @@ describe('the examples in docs/method.md', () => {
     });
     says(`an EMI of ${inr(offer.emi)} and an APR of ${pct(offer.aprPct ?? 0)}`);
     says(`the same as ${pct(flatToReducingPct(7.5, 48))} on a reducing balance`);
+  });
+
+  it('switching lender, which is also what the planner opens with', () => {
+    const t = defaultState(new Date(2026, 11, 30)).transfer;
+    const compare = (months: number): LendersResult =>
+      compareLenders({
+        outstanding: toPaise(t.outstanding),
+        currentRatePct: t.currentRatePct,
+        monthsLeft: t.monthsLeft,
+        own: { ratePct: t.ownRatePct, cost: toPaise(t.ownCost) },
+        next: { ratePct: t.newRatePct, months, cost: toPaise(t.cost) },
+      });
+    const { own, next, emi, sameEmi, leadFrom, matchPct, sameTenureSaving } = compare(t.monthsLeft);
+    const longer = compare(240).next;
+    says(
+      `${inrShort(toPaise(t.outstanding))} is left at ${pct(t.currentRatePct)}, for ${duration(t.monthsLeft)}`,
+    );
+    says(`asks ${pct(t.newRatePct)}, and moving costs ${inr(toPaise(t.cost))}`);
+    says(
+      `saves ${inrShort(next.netSaving)} and pays for itself after ${duration(next.breakEvenMonth ?? 0)}`,
+    );
+    says(
+      `offers ${pct(t.ownRatePct)} for ${inr(toPaise(t.ownCost))}, which saves ${inrShort(own.netSaving)}`,
+    );
+    says(`ahead of that only after ${duration(leadFrom ?? 0)}`);
+    says(`goes down to ${pct(matchPct ?? 0)} there is no reason to move`);
+    says(`the old EMI of ${inr(emi)} at the new lender`);
+    says(
+      `ends in ${duration(sameEmi?.months ?? 0)}, which saves another ${inrShort(sameEmi?.saving ?? 0)}`,
+    );
+    says(
+      `drops to ${inr(longer.newEmi)} but the extra years cost ${inrShort(sameTenureSaving - longer.netSaving)}`,
+    );
   });
 
   it('credit cards', () => {

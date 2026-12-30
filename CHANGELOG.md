@@ -1,5 +1,24 @@
 # Changes
 
+## 1.8.0
+
+### Added
+
+- Switch lender compares three choices: leaving the loan as it is, a lower rate from your own lender, and a new lender.
+- It gives the rate to ask your own lender for, at which there is no reason to move.
+- It shows how long you have to keep the loan before moving beats your own lender's offer.
+- It shows what you save on top by going on with your old EMI, and what a longer tenure costs.
+
+### Changed
+
+- The month a switch pays for itself now counts what you still owe, and not only what you have paid. In the example that is 1 year 3 months, where it was 1 year 8 months. The total saved is the same as before.
+- The new tenure is the time you have left, unless you choose another one.
+- A shorter new tenure no longer counts as a gain from moving, because you can repay sooner with any lender.
+
+### Fixed
+
+- On a small phone, a minus sign could be left on the line above its amount.
+
 ## 1.7.0
 
 ### Added

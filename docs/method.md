@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 673 cases: 370 random ones, and 303 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 734 cases: 410 random ones, and 324 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -157,7 +157,17 @@ The return is growth a year, as funds quote it, so a month's growth is $(1 + g)^
 
 ## Switching lender
 
-Each month's saving is the old EMI less the new one, for as long as either loan runs. The cost of moving comes off first. The switch pays for itself in the first month after which the running total never drops below zero again. A longer new tenure can look like a gain for years and still end in a loss.
+Three choices are compared: leave the loan as it is, take a lower rate from your own lender, or move to a new one. Your own lender keeps the time that is left.
+
+If you clear the loan after some month, an offer has gained you the interest it saved up to then, less what it cost. That counts what you have paid as well as what you still owe. The offer pays for itself in the first month after which this total never drops below zero again. A longer new tenure can be ahead for years and still end in a loss.
+
+Repaying sooner saves interest with any lender, so it is not a gain from moving. If the new tenure is shorter than the time left, all three are worked out over the shorter time.
+
+The rate to ask your own lender for is the highest one, to two decimals, at which it saves as much as moving would over the same time. Its fee and the cost of moving both count.
+
+> **Example.** ₹40 lakh is left at 9.25%, for 15 years. A new lender asks 8.5%, and moving costs ₹35,000. That saves ₹2.85 lakh and pays for itself after 1 year 3 months. Your own lender offers 8.75% for ₹5,900, which saves ₹2.08 lakh. The new lender is ahead of that only after 3 years, and if your own lender goes down to 8.56% there is no reason to move.
+>
+> Go on paying the old EMI of ₹41,168 at the new lender, and the loan ends in 13 years 10 months, which saves another ₹2.92 lakh. Take 20 years instead of 15, and the EMI drops to ₹34,713 but the extra years cost ₹12.41 lakh.
 
 ## Several debts
 

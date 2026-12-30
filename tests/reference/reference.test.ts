@@ -10,6 +10,7 @@ import {
   constructionLoan,
   emiFor,
   evaluateOffer,
+  compareLenders,
   evaluateTransfer,
   monthsFor,
   noCostEmi,
@@ -177,6 +178,26 @@ describe('the engine agrees with a separate implementation', () => {
       cost: input.cost,
     });
     expect({ net: t.netSaving, ahead: t.breakEvenMonth }).toEqual(want);
+  });
+
+  it.each(reference.lenders.map((c, i) => [i, c] as const))('lenders %i', (_, c) => {
+    const { input, expect: want } = c;
+    const r = compareLenders({
+      outstanding: input.owed,
+      currentRatePct: input.rate,
+      monthsLeft: input.left,
+      own: { ratePct: input.ownRate, cost: input.ownCost },
+      next: { ratePct: input.newRate, months: input.newMonths, cost: input.cost },
+    });
+    expect({
+      own: { net: r.own.netSaving, ahead: r.own.breakEvenMonth },
+      next: { net: r.next.netSaving, ahead: r.next.breakEvenMonth },
+      best: r.best,
+      sameTenure: r.sameTenureSaving,
+      lead: r.leadFrom,
+      match: r.matchPct,
+      sameEmi: r.sameEmi,
+    }).toEqual(want);
   });
 
   it.each(reference.budgets.map((c, i) => [i, c] as const))('budget %i', (_, c) => {

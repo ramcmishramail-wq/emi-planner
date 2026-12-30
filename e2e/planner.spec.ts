@@ -296,18 +296,38 @@ test('charts can be read with the keyboard', async ({ page }) => {
   await expect(page.getByText('Before the first EMI')).toBeVisible();
 });
 
-test('a longer switch is flagged when it costs more', async ({ page }) => {
+test('your own lender’s offer is weighed against a new lender', async ({ page }) => {
   await goTo(page, 'Switch lender');
-  await expect(result(page)).toContainText('Switching saves');
-  await page.getByRole('group', { name: 'New tenure' }).getByLabel('Years').fill('28');
-  await expect(result(page)).toContainText('A smaller EMI is not a saving here');
+  await expect(result(page)).toContainText('The new lender saves you most₹2.85\u00a0lakh');
+  await expect(result(page)).toContainText('Ask your own lender for 8.56% or less');
+  await expect(result(page)).toContainText('only after 3 years');
+  const table = page.getByRole('region', { name: 'The three choices' });
+  await expect(table.getByRole('row', { name: /^You save/ })).toContainText('₹2.08\u00a0lakh');
+  // With the rate it was told to ask for, there is no reason to move.
+  await page.getByLabel('Offered rate').fill('8.56');
+  await expect(result(page)).toContainText('Your own lender saves you most');
+  await expect(result(page)).toContainText('could ask up to 8.56%');
 });
 
-test('switching to the same terms for nothing makes no difference', async ({ page }) => {
+test('a longer switch is flagged when it costs more', async ({ page }) => {
   await goTo(page, 'Switch lender');
-  await page.getByLabel('New rate').fill('9.25');
-  await page.getByLabel('Cost of moving').fill('0');
-  await expect(result(page)).toContainText('Switching makesNo difference');
+  await expect(result(page)).not.toContainText('longer');
+  await page.getByLabel('Repay over').selectOption('A different tenure');
+  await page.getByRole('group', { name: 'New tenure' }).getByLabel('Years').fill('20');
+  await expect(result(page)).toContainText('Your own lender saves you most');
+  await expect(result(page)).toContainText('Taking 5 years longer costs you ₹12.41\u00a0lakh');
+  await page.getByLabel('Repay over').selectOption('The time you have left');
+  await expect(result(page)).toContainText('The new lender saves you most');
+});
+
+test('an offer that changes nothing is no reason to switch', async ({ page }) => {
+  await goTo(page, 'Switch lender');
+  await page.getByLabel('Offered rate').fill('9.25');
+  await page.getByLabel('Fee for the lower rate').fill('0');
+  await expect(result(page)).toContainText('The new lender saves you most');
+  await page.getByLabel('New rate').fill('9.2');
+  await expect(result(page)).toContainText('Stay as you are');
+  await expect(result(page)).not.toContainText('Ask your own lender');
 });
 
 test('a target date can be turned into a prepayment', async ({ page }) => {

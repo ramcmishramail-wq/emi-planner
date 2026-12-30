@@ -539,6 +539,9 @@ th:first-child {
 }
 @media (max-width: 419px) {
   /* Every pixel counts for a table on a small phone. */
+  table {
+    font-size: 0.875rem;
+  }
   th,
   td {
     padding-inline: 6px;
