@@ -5,6 +5,7 @@ import { AffordTab } from './AffordTab.tsx';
 import { CompareTab } from './CompareTab.tsx';
 import { ConstructionTab } from './ConstructionTab.tsx';
 import { DebtsTab } from './DebtsTab.tsx';
+import { NoCostTab } from './NoCostTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { RentBuyTab } from './RentBuyTab.tsx';
 import { TransferTab } from './TransferTab.tsx';
@@ -17,6 +18,7 @@ export interface TabProps {
 const TABS = [
   { id: 'plan', name: 'Plan', view: PlanTab },
   { id: 'compare', name: 'Compare loans', view: CompareTab },
+  { id: 'no-cost', name: 'No-cost EMI', view: NoCostTab },
   { id: 'switch', name: 'Switch lender', view: TransferTab },
   { id: 'debts', name: 'Clear debts', view: DebtsTab },
   { id: 'build', name: 'Under construction', view: ConstructionTab },

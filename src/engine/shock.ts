@@ -13,7 +13,7 @@ export interface Shock {
 
 /** Effect of the rate moving today, shown both ways a borrower may choose to absorb it. */
 export function rateShocks(loan: Loan, deltas: readonly number[]): Shock[] {
-  const currentEmi = emiFor(loan.principal, loan.annualRatePct, loan.months);
+  const currentEmi = loan.emi ?? emiFor(loan.principal, loan.annualRatePct, loan.months);
   return deltas
     .map((deltaPct) => ({ deltaPct, ratePct: loan.annualRatePct + deltaPct }))
     .filter(({ ratePct }) => ratePct >= 0)

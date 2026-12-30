@@ -2,18 +2,29 @@ import { useMemo } from 'react';
 import {
   addMonths,
   buildSchedule,
+  emiFor,
   financialYear,
   financialYearLabel,
   scheduleToCsv,
+  toPaise,
+  toRupees,
   type Adjust,
   type RateAdjust,
   type Schedule,
 } from '../engine/index.ts';
 import { duration, inr, inrShort, monthLabel } from '../state/format.ts';
-import { LIMITS, MAX_LIST, replaceAt, toEngine, type PlannerState } from '../state/planner.ts';
+import {
+  LIMITS,
+  MAX_LIST,
+  replaceAt,
+  smallestEmi,
+  toEngine,
+  type PlannerState,
+} from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart, StackedBars } from './charts.tsx';
 import { MonthField, NumberField, Select, Stat, TenureField } from './fields.tsx';
+import { KeptPlans } from './KeptPlans.tsx';
 import {
   GoalCard,
   highestEmi,
@@ -31,10 +42,80 @@ const REPEAT = [
   [1, 'Every month'],
   [12, 'Every year'],
 ] as const;
+const KNOWN = [
+  ['time', 'How long is left'],
+  ['emi', 'The EMI I pay'],
+] as const;
 const PREPAY_ADJUST = [
   ['tenure', 'Finish sooner'],
   ['emi', 'Lower the EMI'],
 ] as const;
+
+/** The loan's size and either its tenure or its EMI, whichever the user knows. */
+function LoanTerms({ state, update }: TabProps) {
+  const { loan } = state;
+  const setLoan = (patch: Partial<PlannerState['loan']>): void =>
+    update((s) => ({ ...s, loan: { ...s.loan, ...patch } }));
+  const used = toEngine(state).loan;
+  const least = smallestEmi(loan);
+
+  return (
+    <>
+      <NumberField
+        label="Loan amount, or what you still owe"
+        kind="money"
+        value={loan.amount}
+        {...LIMITS.amount}
+        onChange={(amount) => setLoan({ amount })}
+      />
+      <NumberField
+        label="Interest rate a year"
+        kind="percent"
+        value={loan.ratePct}
+        {...LIMITS.rate}
+        onChange={(ratePct) => setLoan({ ratePct })}
+      />
+      <Select
+        label="What I know about it"
+        value={loan.emi === null ? 'time' : 'emi'}
+        options={KNOWN}
+        // Switching keeps the loan as it is, so nothing on the page jumps.
+        onChange={(known) =>
+          setLoan(
+            known === 'emi'
+              ? { emi: toRupees(emiFor(used.principal, loan.ratePct, used.months)) }
+              : { emi: null, months: used.months },
+          )
+        }
+      />
+      {loan.emi === null ? (
+        <TenureField
+          label="Time left to repay"
+          value={loan.months}
+          onChange={(months) => setLoan({ months })}
+        />
+      ) : (
+        <>
+          <NumberField
+            label="EMI you pay now"
+            kind="money"
+            value={loan.emi}
+            min={toRupees(least)}
+            max={LIMITS.money.max}
+            hint={`Closes the loan in ${duration(used.months)}`}
+            onChange={(emi) => setLoan({ emi })}
+          />
+          {toPaise(loan.emi) < least && (
+            <p className="warn">
+              <b>This EMI is too small for the loan.</b> It would take more than{' '}
+              {duration(LIMITS.months.max)}, so {inr(least)} is used instead.
+            </p>
+          )}
+        </>
+      )}
+    </>
+  );
+}
 
 function Inputs({ state, update }: TabProps) {
   const { loan } = state;
@@ -51,25 +132,7 @@ function Inputs({ state, update }: TabProps) {
     <div className="inputs">
       <section className="card">
         <h2>Your loan</h2>
-        <NumberField
-          label="Loan amount, or what you still owe"
-          kind="money"
-          value={loan.amount}
-          {...LIMITS.amount}
-          onChange={(amount) => setLoan({ amount })}
-        />
-        <NumberField
-          label="Interest rate a year"
-          kind="percent"
-          value={loan.ratePct}
-          {...LIMITS.rate}
-          onChange={(ratePct) => setLoan({ ratePct })}
-        />
-        <TenureField
-          label="Time left to repay"
-          value={loan.months}
-          onChange={(months) => setLoan({ months })}
-        />
+        <LoanTerms state={state} update={update} />
         <MonthField
           label="Next EMI"
           value={loan.firstEmi}
@@ -355,6 +418,7 @@ export function PlanTab({ state, update }: TabProps) {
           />
         </section>
 
+        <KeptPlans state={state} update={update} />
         <GoalCard state={state} update={update} loan={loan} options={options} plan={plan} />
         <ShockCard loan={loan} />
         {!state.loan.fixedRate && (

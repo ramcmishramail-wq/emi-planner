@@ -3,9 +3,13 @@ import {
   addMonths,
   affordability,
   buildSchedule,
+  ceilToRupee,
   constructionLoan,
+  emiFor,
   evaluateOffer,
   evaluateTransfer,
+  monthsFor,
+  noCostEmi,
   planDebts,
   prepayOrInvest,
   rentOrBuy,
@@ -13,6 +17,7 @@ import {
   type Adjust,
   type ConstructionMode,
   type DebtOrder,
+  type Loan,
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
@@ -27,12 +32,12 @@ const near = (got: number | undefined, want: number | undefined): void =>
 describe('the engine agrees with a separate implementation', () => {
   it.each(reference.schedules.map((c, i) => [i, c] as const))('schedule %i', (_, c) => {
     const { input, expect: want } = c;
-    const loan = {
-      principal: input.principal,
-      annualRatePct: input.rate,
-      months: input.months,
-      firstEmi: '2027-01',
-    };
+    const { principal, rate: annualRatePct } = input;
+    let loan: Loan = { principal, annualRatePct, months: input.months, firstEmi: '2027-01' };
+    if (input.raise !== null) {
+      const emi = ceilToRupee(emiFor(principal, annualRatePct, input.months) * input.raise);
+      loan = { ...loan, emi, months: monthsFor(principal, annualRatePct, emi) };
+    }
     const usual: PlanOptions = {
       rateChanges: input.changes.map((r) => ({
         month: r.month,
@@ -162,6 +167,24 @@ describe('the engine agrees with a separate implementation', () => {
     });
     near(a.price, want.price);
     near(a.loan, want.loan);
+  });
+
+  it.each(reference.cards.map((c, i) => [i, c] as const))('card %i', (_, c) => {
+    const { input, expect: want } = c;
+    const e = noCostEmi({
+      price: input.price,
+      cashPrice: input.cash,
+      months: input.months,
+      ratePct: input.rate,
+      fee: input.fee,
+      gstPct: 18,
+    });
+    expect({ gst: e.gst, discount: e.shopDiscount, extra: e.extra }).toEqual({
+      gst: want.gst,
+      discount: want.discount,
+      extra: want.extra,
+    });
+    expect(e.aprPct).toBeCloseTo(want.apr, 6);
   });
 
   it.each(reference.taxes.map((c, i) => [i, c] as const))('tax %i', (_, c) => {

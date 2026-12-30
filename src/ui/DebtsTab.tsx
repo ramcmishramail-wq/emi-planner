@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { planDebts, toPaise } from '../engine/index.ts';
+import { emiFor, planDebts, toPaise, toRupees } from '../engine/index.ts';
 import { duration, inrShort } from '../state/format.ts';
-import { LIMITS, MAX_LIST, replaceAt, type DebtState } from '../state/planner.ts';
+import { LIMITS, MAX_LIST, replaceAt, toEngine, type DebtState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
 import { NameField, NumberField, Stat } from './fields.tsx';
@@ -27,6 +27,13 @@ export function DebtsTab({ state, update }: TabProps) {
     };
   }, [list, extra]);
 
+  const { loan } = toEngine(state);
+  const mine: DebtState = {
+    name: 'My loan',
+    balance: state.loan.amount,
+    ratePct: state.loan.ratePct,
+    payment: toRupees(loan.emi ?? emiFor(loan.principal, loan.annualRatePct, loan.months)),
+  };
   const owing = list.some((d) => d.balance > 0);
   const difference = byRate && bySize ? bySize.totalInterest - byRate.totalInterest : 0;
 
@@ -93,6 +100,15 @@ export function DebtsTab({ state, update }: TabProps) {
           >
             Add a debt
           </button>
+          {!list.some((d) => d.balance === mine.balance && d.ratePct === mine.ratePct) && (
+            <button
+              type="button"
+              disabled={list.length >= MAX_LIST}
+              onClick={() => setList((all) => [...all, mine])}
+            >
+              Add my loan from Plan
+            </button>
+          )}
           <p className="note">
             For a credit card, stop new spending on it and enter a fixed payment. Tax on card
             interest is not included.

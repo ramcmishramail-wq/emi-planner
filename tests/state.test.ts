@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSchedule } from '../src/engine/index.ts';
 import {
   axisMoney,
+  describePlan,
   duration,
   inr,
   inrShort,
@@ -12,8 +13,11 @@ import {
   decodeState,
   defaultState,
   encodeState,
+  openKept,
+  planOf,
   replaceAt,
   sanitize,
+  smallestEmi,
   toConstruction,
   toEngine,
   toTax,
@@ -86,6 +90,7 @@ describe('saved and shared plans', () => {
         rateChanges: Array(5000).fill({ ratePct: 9, adjust: 'both' }),
         replay: { period: 'constructor', adjust: 'both', resetEvery: 7 },
         goal: 'soon',
+        kept: [{ loan: { amount: 7_00_000, emi: 'x' }, stepUpPct: 999 }, ...Array(9).fill({})],
         tax: { rentedOut: 'yes', sharePct: 900, owners: [{ regime: 'old', ratePct: -4 }, 7, 8] },
         debts: { extra: Infinity, list: [{ name: 'x'.repeat(500), balance: 5, ratePct: '9' }] },
         build: { stages: [{ from: '2027-06', sharePct: 101 }, { sharePct: 40 }] },
@@ -101,6 +106,11 @@ describe('saved and shared plans', () => {
     expect(bad.replay).toEqual({ period: 'rise2010', adjust: 'both', resetEvery: 3 });
     expect(bad.compare.offers).toEqual(defaults.compare.offers);
     expect(bad.goal).toBe('2036-12');
+    expect(bad.kept).toHaveLength(4);
+    expect(bad.kept[0]).toEqual({
+      ...planOf(defaults),
+      loan: { ...defaults.loan, amount: 7_00_000 },
+    });
     expect(bad.tax).toMatchObject({ rentedOut: false, sharePct: 50 });
     expect(bad.tax.owners).toEqual([
       { regime: 'old', ratePct: 31.2, other: 0 },
@@ -137,6 +147,54 @@ describe('typed values to engine input', () => {
     };
     expect(run(fixed)).toBeGreaterThan(0);
     expect(run({ ...fixed, loan: defaults.loan })).toBe(0);
+  });
+});
+
+describe('a loan known by its EMI', () => {
+  const withEmi = (emi: number) => ({ ...defaults, loan: { ...defaults.loan, emi } });
+
+  it('gives the time left, and keeps that EMI', () => {
+    const { loan, baseline } = toEngine(withEmi(50_000));
+    expect(loan.months).toBe(175);
+    const schedule = buildSchedule(loan, baseline);
+    expect(schedule).toMatchObject({ firstEmi: 50_000_00, months: 175 });
+  });
+
+  it('raises an EMI that would never close the loan', () => {
+    const { loan } = toEngine(withEmi(100));
+    expect(loan.emi).toBe(smallestEmi(defaults.loan));
+    expect(loan.months).toBe(480);
+  });
+});
+
+describe('kept plans', () => {
+  const steps = { ...defaults, stepUpPct: 5 };
+
+  it('swaps places with the plan on screen, so nothing is lost', () => {
+    const opened = openKept({ ...steps, kept: [planOf(defaults)] }, 0);
+    expect(planOf(opened)).toEqual(planOf(defaults));
+    expect(opened.kept).toEqual([planOf(steps)]);
+  });
+
+  it('leaves the list alone if the plan on screen is already in it', () => {
+    const kept = [planOf(defaults), planOf(steps)];
+    expect(openKept({ ...steps, kept }, 0).kept).toEqual(kept);
+    expect(openKept({ ...steps, kept }, 7).stepUpPct).toBe(5);
+  });
+
+  it('are described by what they add', () => {
+    expect(describePlan(defaults)).toBe('₹1 lakh every year');
+    expect(
+      describePlan({
+        ...steps,
+        prepayments: [
+          { amount: 5_00_000, from: '2028-01', everyMonths: 0, adjust: 'emi' },
+          { amount: 0, from: '2028-01', everyMonths: 1, adjust: 'tenure' },
+        ],
+        rateChanges: [{ from: '2028-01', ratePct: 9, adjust: 'emi' }],
+      }),
+    ).toBe('₹5 lakh once to lower the EMI, EMI up 5% a year, 1 rate change');
+    expect(describePlan({ ...defaults, prepayments: [] })).toBe('No extra payments');
   });
 });
 

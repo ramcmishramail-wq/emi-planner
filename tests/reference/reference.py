@@ -63,8 +63,12 @@ def months_needed(balance, rate, emi):
 def schedule(case):
     balance, rate = case["principal"], case["rate"]
     last = case["months"]
-    longest = max(LONGEST, last)
     emi = instalment(balance, rate, last)
+    if case["raise"]:
+        # The borrower pays more than the usual EMI, and knows that EMI but not the time left.
+        emi = rupee_up(emi * exact(case["raise"]))
+        last = months_needed(balance, rate, emi)
+    longest = max(LONGEST, last)
     interest_total = charges = 0
     emis, paid = [], []
     month = 0
@@ -186,6 +190,31 @@ def offer(case):
         "fees": fees,
         "interest": sum(payments) - principal,
         "apr": float(apr(principal - fees, payments)),
+    }
+
+
+def card_emi(case):
+    """A "no-cost" EMI: equal payments that add up to the price, taxed on the interest in them."""
+    months, r = case["months"], monthly(case["rate"])
+    price = case["price"]
+    worth = Fraction(months) if r == 0 else (1 - (1 + r) ** -months) / r
+    lent = floor(Fraction(price, months) * worth)
+    each = price // months
+    owed, paid, taxes = lent, [], 0
+    for month in range(1, months + 1):
+        pay = each if month < months else price - each * (months - 1)
+        interest = paise(owed * r) if month < months else pay - owed
+        owed -= pay - interest
+        gst = paise(interest * exact(0.18))
+        taxes += gst
+        paid.append(pay + gst)
+    fee = case["fee"] + paise(case["fee"] * exact(0.18))
+    paid[0] += fee
+    return {
+        "gst": taxes,
+        "discount": price - lent,
+        "extra": sum(paid) - case["cash"],
+        "apr": float(apr(case["cash"], paid)),
     }
 
 
@@ -378,7 +407,7 @@ def cases():
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
     how = lambda: rng.choice(["tenure", "emi"])
     out = {"schedules": [], "offers": [], "debts": [], "constructions": [], "homes": []}
-    out |= {"transfers": [], "budgets": [], "taxes": []}
+    out |= {"transfers": [], "budgets": [], "taxes": [], "cards": []}
     for n in range(60):
         case = {
             "principal": rng.randrange(50_000, 2_00_00_000) * 100,
@@ -407,6 +436,7 @@ def cases():
             "stepUp": rng.choice([0, 0, 0, 5, 8]),
             "charge": rng.choice([0, 0, 2, 4]),
             "return": rates(0, 14),
+            "raise": rng.choice([None, None, None, 1.02, 1.15, 1.4]),
         }
         expect = {**schedule(case), **prepay_or_invest(case)}
         del expect["paid"]
@@ -508,6 +538,16 @@ def cases():
             ],
         }
         out["taxes"].append({"input": case, "expect": tax(case)})
+    for n in range(30):
+        price = rng.randrange(3_000, 2_00_000) * 100
+        case = {
+            "price": price,
+            "cash": price * rng.choice([100, 97, 95, 90]) // 100,
+            "months": rng.choice([3, 6, 9, 12, 18, 24]),
+            "rate": rates(11, 21),
+            "fee": rng.choice([0, 99, 199, 699]) * 100,
+        }
+        out["cards"].append({"input": case, "expect": card_emi(case)})
     return out
 
 

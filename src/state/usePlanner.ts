@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { decodeState, defaultState, encodeState, sanitize, type PlannerState } from './planner.ts';
 
-const KEY = 'emi-planner/v1';
+export const STORAGE_KEY = 'emi-planner/v1';
 
 /** The plan carried by the page's address, if there is one. */
 function linkedPlan(): PlannerState | null {
@@ -12,7 +12,7 @@ function linkedPlan(): PlannerState | null {
 function savedPlan(): PlannerState {
   const defaults = defaultState(new Date());
   try {
-    const saved = window.localStorage.getItem(KEY);
+    const saved = window.localStorage.getItem(STORAGE_KEY);
     return saved ? sanitize(JSON.parse(saved), defaults) : defaults;
   } catch {
     return defaults;
@@ -56,7 +56,7 @@ export function usePlanner() {
     if (visiting || !edited.current) return;
     clearLink();
     try {
-      window.localStorage.setItem(KEY, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Storage can be full or blocked. The planner still works for this visit.
     }

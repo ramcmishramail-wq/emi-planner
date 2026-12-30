@@ -14,6 +14,8 @@ export interface Loan {
   months: number;
   /** Month of the first EMI, 'YYYY-MM'. */
   firstEmi: string;
+  /** The EMI being paid, if it is not the usual one for this loan. `months` must be what it needs. */
+  emi?: Paise;
 }
 
 export interface RateChange {
@@ -105,7 +107,7 @@ export function buildSchedule(loan: Loan, options: PlanOptions = {}): Schedule {
 
   let balance = principal;
   let rate = loan.annualRatePct;
-  let emi = emiFor(principal, rate, months);
+  let emi = loan.emi ?? emiFor(principal, rate, months);
   let end = months;
 
   const rows: Row[] = [];

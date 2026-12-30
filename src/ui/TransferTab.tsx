@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { evaluateTransfer, toPaise } from '../engine/index.ts';
 import { duration, inr, inrShort } from '../state/format.ts';
-import { LIMITS, type PlannerState } from '../state/planner.ts';
+import { LIMITS, toEngine, type PlannerState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
 import { NumberField, Stat, TenureField } from './fields.tsx';
@@ -23,6 +23,16 @@ export function TransferTab({ state, update }: TabProps) {
     [t],
   );
   const worth = result.netSaving > 0;
+  const { amount, ratePct } = state.loan;
+  const mine = {
+    outstanding: amount,
+    currentRatePct: ratePct,
+    monthsLeft: toEngine(state).loan.months,
+  };
+  const copied =
+    t.outstanding === mine.outstanding &&
+    t.currentRatePct === mine.currentRatePct &&
+    t.monthsLeft === mine.monthsLeft;
   const emiChange = result.currentEmi - result.newEmi;
 
   return (
@@ -49,6 +59,11 @@ export function TransferTab({ state, update }: TabProps) {
             value={t.monthsLeft}
             onChange={(monthsLeft) => set({ monthsLeft })}
           />
+          {!copied && (
+            <button type="button" onClick={() => set(mine)}>
+              Copy my loan from Plan
+            </button>
+          )}
         </section>
         <section className="card">
           <h2>New lender</h2>

@@ -1,12 +1,15 @@
 import {
   addMonths,
+  emiFor,
   isMonth,
   monthsBetween,
+  monthsFor,
   REPO_CHANGES,
   toPaise,
   type Adjust,
   type ConstructionLoan,
   type Loan,
+  type Paise,
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
@@ -15,13 +18,28 @@ import {
   type TaxOwner,
 } from '../engine/index.ts';
 
-/** Everything the user can type, in rupees, percent and 'YYYY-MM'. */
-export interface PlannerState {
-  loan: { amount: number; ratePct: number; months: number; firstEmi: string; fixedRate: boolean };
+/** A loan and what the user means to do with it, in rupees, percent and 'YYYY-MM'. */
+export interface LoanPlan {
+  loan: {
+    amount: number;
+    ratePct: number;
+    /** Time left. Not used while `emi` is set. */
+    months: number;
+    /** The EMI being paid, for a user who knows that and not the time left. */
+    emi: number | null;
+    firstEmi: string;
+    fixedRate: boolean;
+  };
   chargePct: number;
   stepUpPct: number;
   prepayments: { amount: number; from: string; everyMonths: number; adjust: Adjust }[];
   rateChanges: { from: string; ratePct: number; adjust: RateAdjust }[];
+}
+
+/** Everything the user can type. The plan on screen is spread over the top level. */
+export interface PlannerState extends LoanPlan {
+  /** Plans put aside to compare with the one on screen. */
+  kept: LoanPlan[];
   /** Which stretch of RBI history to replay on the loan, and how it reaches the loan. */
   replay: { period: ReplayId; adjust: RateAdjust; resetEvery: number };
   /** Month by which the user wants to be debt-free. */
@@ -45,6 +63,7 @@ export interface PlannerState {
     stages: { from: string; sharePct: number }[];
   };
   compare: { amount: number; offers: OfferState[] };
+  noCost: { price: number; cashPrice: number; months: number; ratePct: number; fee: number };
   transfer: {
     outstanding: number;
     currentRatePct: number;
@@ -113,7 +132,7 @@ export type ReplayId = keyof typeof REPLAYS;
 const isReplay = (value: unknown): value is ReplayId =>
   typeof value === 'string' && Object.hasOwn(REPLAYS, value);
 
-/** GST on lenders' processing fees. */
+/** GST on processing fees, and on the interest of a credit card EMI. */
 export const GST_PCT = 18;
 
 export const LIMITS = {
@@ -121,6 +140,7 @@ export const LIMITS = {
   money: { min: 0, max: 100_00_00_000 },
   rate: { min: 0, max: 60 },
   months: { min: 1, max: 480 },
+  instalments: { min: 1, max: 60 },
   pct: { min: 0, max: 100 },
   chargePct: { min: 0, max: 10 },
   stepUpPct: { min: 0, max: 50 },
@@ -131,6 +151,7 @@ export const LIMITS = {
 } as const;
 
 export const MAX_LIST = 12;
+export const MAX_KEPT = 4;
 /** Longest construction the planner models, in months. */
 const MAX_BUILD = 120;
 export const MAX_OFFERS = 4;
@@ -140,13 +161,14 @@ export function defaultState(today: Date): PlannerState {
   const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const firstEmi = addMonths(thisMonth, 1);
   return {
-    loan: { amount: 50_00_000, ratePct: 8.5, months: 240, firstEmi, fixedRate: false },
+    loan: { amount: 50_00_000, ratePct: 8.5, months: 240, emi: null, firstEmi, fixedRate: false },
     chargePct: 0,
     stepUpPct: 0,
     prepayments: [
       { amount: 1_00_000, from: addMonths(firstEmi, 11), everyMonths: 12, adjust: 'tenure' },
     ],
     rateChanges: [],
+    kept: [],
     replay: { period: 'rise2010', adjust: 'emi', resetEvery: 3 },
     goal: addMonths(firstEmi, 119),
     returnPct: 7,
@@ -185,6 +207,7 @@ export function defaultState(today: Date): PlannerState {
         { name: 'Dealer', ratePct: 7.5, basis: 'flat', months: 48, feePct: 0, feeFlat: 2_500 },
       ],
     },
+    noCost: { price: 60_000, cashPrice: 57_000, months: 6, ratePct: 15, fee: 199 },
     transfer: {
       outstanding: 40_00_000,
       currentRatePct: 9.25,
@@ -238,42 +261,15 @@ const text = (value: unknown, fallback: string): string =>
 const list = (value: unknown, max: number): Bag[] | null =>
   Array.isArray(value) ? value.slice(0, max).map(bag) : null;
 
-/**
- * Rebuilds a state from untrusted data: a shared link, or storage written by an
- * older version. Any field that is missing or out of range falls back to its default.
- */
-export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
-  const s = bag(value);
+function sanitizePlan(s: Bag, d: LoanPlan): LoanPlan {
   const loan = bag(s.loan);
-  const replay = bag(s.replay);
-  const tax = bag(s.tax);
-  const compare = bag(s.compare);
-  const debts = bag(s.debts);
-  const build = bag(s.build);
-  const transfer = bag(s.transfer);
-  const afford = bag(s.afford);
-  const home = bag(s.rentBuy);
-  const d = defaults;
   const firstEmi = month(loan.firstEmi, d.loan.firstEmi);
-  const offers = list(compare.offers, MAX_OFFERS)?.map((o, i) => ({
-    name: text(o.name, `Offer ${i + 1}`),
-    ratePct: num(o.ratePct, LIMITS.rate, 10),
-    basis: o.basis === 'flat' ? ('flat' as const) : ('reducing' as const),
-    months: int(o.months, LIMITS.months, 48),
-    feePct: num(o.feePct, LIMITS.chargePct, 0),
-    feeFlat: num(o.feeFlat, LIMITS.money, 0),
-  }));
-  const owners = list(tax.owners, 2)?.map((o) => ({
-    regime: o.regime === 'old' ? ('old' as const) : ('new' as const),
-    ratePct: num(o.ratePct, LIMITS.pct, 31.2),
-    other: num(o.other, LIMITS.money, 0),
-  }));
-  const buildStart = month(build.start, d.build.start);
   return {
     loan: {
       amount: num(loan.amount, LIMITS.amount, d.loan.amount),
       ratePct: num(loan.ratePct, LIMITS.rate, d.loan.ratePct),
       months: int(loan.months, LIMITS.months, d.loan.months),
+      emi: typeof loan.emi === 'number' ? num(loan.emi, LIMITS.money, 0) : null,
       firstEmi,
       fixedRate: loan.fixedRate === true,
     },
@@ -292,13 +288,50 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
         ratePct: num(c.ratePct, LIMITS.rate, d.loan.ratePct),
         adjust: rateAdjust(c.adjust),
       })) ?? d.rateChanges,
+  };
+}
+
+/**
+ * Rebuilds a state from untrusted data: a shared link, or storage written by an
+ * older version. Any field that is missing or out of range falls back to its default.
+ */
+export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
+  const s = bag(value);
+  const replay = bag(s.replay);
+  const tax = bag(s.tax);
+  const compare = bag(s.compare);
+  const debts = bag(s.debts);
+  const build = bag(s.build);
+  const noCost = bag(s.noCost);
+  const transfer = bag(s.transfer);
+  const afford = bag(s.afford);
+  const home = bag(s.rentBuy);
+  const d = defaults;
+  const plan = sanitizePlan(s, d);
+  const offers = list(compare.offers, MAX_OFFERS)?.map((o, i) => ({
+    name: text(o.name, `Offer ${i + 1}`),
+    ratePct: num(o.ratePct, LIMITS.rate, 10),
+    basis: o.basis === 'flat' ? ('flat' as const) : ('reducing' as const),
+    months: int(o.months, LIMITS.months, 48),
+    feePct: num(o.feePct, LIMITS.chargePct, 0),
+    feeFlat: num(o.feeFlat, LIMITS.money, 0),
+  }));
+  const owners = list(tax.owners, 2)?.map((o) => ({
+    regime: o.regime === 'old' ? ('old' as const) : ('new' as const),
+    ratePct: num(o.ratePct, LIMITS.pct, 31.2),
+    other: num(o.other, LIMITS.money, 0),
+  }));
+  const buildStart = month(build.start, d.build.start);
+  return {
+    ...plan,
+    kept: list(s.kept, MAX_KEPT)?.map((p) => sanitizePlan(p, d)) ?? [],
     replay: {
       period: isReplay(replay.period) ? replay.period : d.replay.period,
       adjust: replay.adjust === undefined ? d.replay.adjust : rateAdjust(replay.adjust),
       resetEvery: replay.resetEvery === 1 ? 1 : 3,
     },
     returnPct: num(s.returnPct, LIMITS.returnPct, d.returnPct),
-    goal: month(s.goal, addMonths(firstEmi, 119)),
+    goal: month(s.goal, addMonths(plan.loan.firstEmi, 119)),
     tax: {
       rentedOut: tax.rentedOut === true,
       rent: num(tax.rent, LIMITS.money, d.tax.rent),
@@ -331,6 +364,13 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     compare: {
       amount: num(compare.amount, LIMITS.amount, d.compare.amount),
       offers: offers?.length ? offers : d.compare.offers,
+    },
+    noCost: {
+      price: num(noCost.price, LIMITS.amount, d.noCost.price),
+      cashPrice: num(noCost.cashPrice, LIMITS.amount, d.noCost.cashPrice),
+      months: int(noCost.months, LIMITS.instalments, d.noCost.months),
+      ratePct: num(noCost.ratePct, LIMITS.rate, d.noCost.ratePct),
+      fee: num(noCost.fee, LIMITS.money, d.noCost.fee),
     },
     transfer: {
       outstanding: num(transfer.outstanding, LIMITS.amount, d.transfer.outstanding),
@@ -386,8 +426,22 @@ export function decodeState(text: string, defaults: PlannerState): PlannerState 
   }
 }
 
+/** Smallest EMI the planner accepts, in paise: the one that closes the loan in the longest tenure. */
+export const smallestEmi = (loan: PlannerState['loan']): Paise =>
+  emiFor(toPaise(loan.amount), loan.ratePct, LIMITS.months.max);
+
+/** An EMI that is too small for the loan is raised to the smallest one that works. */
+function toLoan(loan: PlannerState['loan']): Loan {
+  const principal = toPaise(loan.amount);
+  const { ratePct: annualRatePct, firstEmi } = loan;
+  if (loan.emi === null) return { principal, annualRatePct, months: loan.months, firstEmi };
+  const emi = Math.max(toPaise(loan.emi), smallestEmi(loan));
+  const months = monthsFor(principal, annualRatePct, emi);
+  return { principal, annualRatePct, months, firstEmi, emi };
+}
+
 /** Turns the typed values into engine input. `baseline` is the same loan with nothing extra paid. */
-export function toEngine(state: PlannerState): {
+export function toEngine(state: LoanPlan): {
   loan: Loan;
   baseline: PlanOptions;
   plan: PlanOptions;
@@ -401,12 +455,7 @@ export function toEngine(state: PlannerState): {
       .sort((a, b) => a.month - b.month),
   };
   return {
-    loan: {
-      principal: toPaise(loan.amount),
-      annualRatePct: loan.ratePct,
-      months: loan.months,
-      firstEmi: loan.firstEmi,
-    },
+    loan: toLoan(loan),
     baseline,
     plan: {
       ...baseline,
@@ -420,6 +469,29 @@ export function toEngine(state: PlannerState): {
       prepaymentChargePct: loan.fixedRate ? state.chargePct : 0,
     },
   };
+}
+
+/** Only the plan itself, without the inputs of the other tools. */
+export const planOf = (s: LoanPlan): LoanPlan => ({
+  loan: s.loan,
+  chargePct: s.chargePct,
+  stepUpPct: s.stepUpPct,
+  prepayments: s.prepayments,
+  rateChanges: s.rateChanges,
+});
+
+export const samePlan = (a: LoanPlan, b: LoanPlan): boolean =>
+  JSON.stringify(planOf(a)) === JSON.stringify(planOf(b));
+
+/**
+ * Brings a kept plan back on screen. The one it replaces takes its place, unless that is
+ * already kept, so nothing is lost.
+ */
+export function openKept(s: PlannerState, index: number): PlannerState {
+  const chosen = s.kept[index];
+  if (!chosen) return s;
+  const known = s.kept.some((plan) => samePlan(plan, s));
+  return { ...s, ...chosen, kept: known ? s.kept : s.kept.with(index, planOf(s)) };
 }
 
 export function toConstruction(build: PlannerState['build']): ConstructionLoan {

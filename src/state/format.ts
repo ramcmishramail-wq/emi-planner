@@ -1,4 +1,5 @@
 import type { Paise } from '../engine/index.ts';
+import type { LoanPlan } from './planner.ts';
 
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 const LAKH = 1e5;
@@ -46,6 +47,23 @@ export function duration(months: number): string {
   const y = years ? `${years} year${years === 1 ? '' : 's'}` : '';
   const m = rest ? `${rest} month${rest === 1 ? '' : 's'}` : '';
   return [y, m].filter(Boolean).join(' ') || '0 months';
+}
+
+const OFTEN: Record<number, string> = { 0: 'once', 1: 'every month', 12: 'every year' };
+
+/** What a plan does beyond the usual EMI: "₹1 lakh every year, EMI up 5% a year". */
+export function describePlan(plan: LoanPlan): string {
+  const parts = plan.prepayments
+    .filter((p) => p.amount > 0)
+    .map(
+      (p) =>
+        `${inrShort(p.amount * 100)} ${OFTEN[p.everyMonths]}${p.adjust === 'emi' ? ' to lower the EMI' : ''}`,
+    );
+  if (plan.stepUpPct > 0) parts.push(`EMI up ${pct(plan.stepUpPct)} a year`);
+  if (parts.length === 0) parts.push('No extra payments');
+  const changes = plan.rateChanges.length;
+  if (changes > 0) parts.push(`${changes} rate change${changes === 1 ? '' : 's'}`);
+  return parts.join(', ');
 }
 
 const UNITS: Record<string, number> = {
