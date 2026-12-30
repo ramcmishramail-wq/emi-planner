@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 609 cases: 330 random ones, and 279 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 673 cases: 370 random ones, and 303 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -15,6 +15,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Prepay or invest](#prepay-or-invest)
 - [Switching lender](#switching-lender)
 - [Several debts](#several-debts)
+- [Credit cards](#credit-cards)
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
@@ -160,12 +161,30 @@ Each month's saving is the old EMI less the new one, for as long as either loan 
 
 ## Several debts
 
-Your budget is the sum of all the payments plus the extra amount, and it stays the same as debts close. Each month every debt gets its interest and its own payment. What is left of the budget goes to one debt:
+Your budget is the sum of all the payments in the first month plus the extra amount, and it stays the same as debts close. Each month every debt gets its interest and its own payment. What is left of the budget goes to one debt:
 
 - **Highest rate first** costs the least interest in total.
 - **Smallest first** usually closes the first debt sooner.
 
 Ties go to the smaller balance, or the higher rate. A plan that takes more than 50 years counts as never cleared.
+
+## Credit cards
+
+A card charges interest every month on what you owe, and 18% GST on that interest. "Highest rate first" compares debts with the GST included. The planner counts on no new spending: while anything is owed on a card, a new purchase draws interest from the day it is made. Late fees are left out.
+
+You can say that you pay a fixed amount, or only the minimum. Banks work out the minimum in one of three ways, always with the GST on top:
+
+| Who                                |                Minimum payment | At least |
+| ---------------------------------- | -----------------------------: | -------: |
+| HDFC Bank, ICICI Bank              | 5% of the balance and interest |     ₹200 |
+| SBI Card, Axis Bank, IndusInd Bank |    interest, 2% of the balance |     ₹200 |
+| Kotak, HSBC                        |    interest, 1% of the balance |     ₹100 |
+
+It falls as the balance does, which is why it takes so long. It is never less than the interest and the GST, because the RBI does not allow a minimum that lets the debt grow.
+
+> **Example.** On a card at 42%, GST makes the cost 49.56% a year. Someone who owes ₹80,000 on it and pays only the minimum of 2% starts with ₹4,904, needs 187 months, and pays ₹1.61 lakh of interest and GST. Paying ₹4,904 every month instead takes 28 months and costs ₹55,745.
+>
+> Two banks give examples of their own. Kotak says that ₹1,000 takes 14 months, and so does the planner. Axis Bank, whose minimum is at least ₹100, says that ₹5,000 takes about 7 years. The planner makes it 85 months.
 
 ## Homes under construction
 

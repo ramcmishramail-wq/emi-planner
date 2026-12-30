@@ -4,12 +4,16 @@ import {
   buildSchedule,
   chargedRates,
   checkInterest,
+  costPct,
   dayText,
   evaluateOffer,
   flatToReducingPct,
+  MINIMUMS,
   monthlyInterest,
   monthsFor,
   noCostEmi,
+  paymentNow,
+  planDebts,
   prepayOrInvest,
   rawEmi,
   readStatement,
@@ -18,6 +22,8 @@ import {
   repoLinked,
   toPaise,
   whenBuyingWins,
+  type Debt,
+  type DebtPlan,
   type Loan,
   type RateAdjust,
   type RentBuyInput,
@@ -140,6 +146,31 @@ describe('the examples in docs/method.md', () => {
     });
     says(`an EMI of ${inr(offer.emi)} and an APR of ${pct(offer.aprPct ?? 0)}`);
     says(`the same as ${pct(flatToReducingPct(7.5, 48))} on a reducing balance`);
+  });
+
+  it('credit cards', () => {
+    const card = (rupees: number, annualRatePct: number, payment: Debt['payment']): Debt => ({
+      balance: toPaise(rupees),
+      annualRatePct,
+      payment,
+      gstPct: 18,
+    });
+    const run = (debt: Debt): DebtPlan => {
+      const plan = planDebts([debt], 0, null);
+      if (!plan) throw new Error('never cleared');
+      return plan;
+    };
+    const mine = card(80_000, 42, MINIMUMS[2]);
+    const first = paymentNow(mine);
+    const least = run(mine);
+    const kept = run({ ...mine, payment: first });
+    says(`GST makes the cost ${pct(costPct(mine))} a year`);
+    says(`starts with ${inr(first)}, needs ${least.months} months, and pays`);
+    says(`pays ${inrShort(least.totalInterest)} of interest and GST`);
+    says(`takes ${kept.months} months and costs ${inr(kept.totalInterest)}`);
+    const axis = { ...MINIMUMS[2], floor: toPaise(100) };
+    says(`₹1,000 takes ${run(card(1_000, 45, MINIMUMS[1])).months} months`);
+    says(`makes it ${run(card(5_000, 45, axis)).months} months`);
   });
 
   it('rent or buy, which is also what the planner opens with', () => {

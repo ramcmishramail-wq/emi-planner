@@ -5,6 +5,7 @@ import {
   firstMargin,
   isMonth,
   likelyRate,
+  MINIMUMS,
   monthsBetween,
   monthsFor,
   repoLinked,
@@ -14,7 +15,9 @@ import {
   type AgreedRate,
   type Charged,
   type ConstructionLoan,
+  type Debt,
   type Loan,
+  type MinimumId,
   type Paise,
   type PlanOptions,
   type RateAdjust,
@@ -122,9 +125,13 @@ export interface OwnerState {
 
 export interface DebtState {
   name: string;
+  /** A credit card, not a loan. */
+  card: boolean;
   balance: number;
   ratePct: number;
   payment: number;
+  /** For a card on which only the minimum is paid: how that is worked out. */
+  minimum: MinimumId | null;
 }
 
 export interface OfferState {
@@ -148,8 +155,11 @@ export type ReplayId = keyof typeof REPLAYS;
 const isReplay = (value: unknown): value is ReplayId =>
   typeof value === 'string' && Object.hasOwn(REPLAYS, value);
 
-/** GST on processing fees, and on the interest of a credit card EMI. */
+/** GST on processing fees, and on the interest of a credit card. */
 export const GST_PCT = 18;
+
+const isMinimum = (value: unknown): value is MinimumId =>
+  typeof value === 'number' && Object.hasOwn(MINIMUMS, value);
 
 export const LIMITS = {
   amount: { min: 1_000, max: 100_00_00_000 },
@@ -198,9 +208,30 @@ export function defaultState(today: Date): PlannerState {
     debts: {
       extra: 5_000,
       list: [
-        { name: 'Credit card', balance: 80_000, ratePct: 42, payment: 5_000 },
-        { name: 'Personal loan', balance: 3_00_000, ratePct: 13, payment: 10_000 },
-        { name: 'Bike loan', balance: 50_000, ratePct: 10, payment: 3_000 },
+        {
+          name: 'Credit card',
+          card: true,
+          balance: 80_000,
+          ratePct: 42,
+          payment: 5_000,
+          minimum: 2,
+        },
+        {
+          name: 'Personal loan',
+          card: false,
+          balance: 3_00_000,
+          ratePct: 13,
+          payment: 10_000,
+          minimum: null,
+        },
+        {
+          name: 'Bike loan',
+          card: false,
+          balance: 50_000,
+          ratePct: 10,
+          payment: 3_000,
+          minimum: null,
+        },
       ],
     },
     build: {
@@ -360,12 +391,18 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     debts: {
       extra: num(debts.extra, LIMITS.money, d.debts.extra),
       list:
-        list(debts.list, MAX_LIST)?.map((x, i) => ({
-          name: text(x.name, `Debt ${i + 1}`),
-          balance: num(x.balance, LIMITS.money, 0),
-          ratePct: num(x.ratePct, LIMITS.rate, 0),
-          payment: num(x.payment, LIMITS.money, 0),
-        })) ?? d.debts.list,
+        list(debts.list, MAX_LIST)?.map((x, i) => {
+          const name = text(x.name, `Debt ${i + 1}`);
+          return {
+            name,
+            // Versions before 1.7 did not ask, so go by the name.
+            card: typeof x.card === 'boolean' ? x.card : /\bcard\b/i.test(name),
+            balance: num(x.balance, LIMITS.money, 0),
+            ratePct: num(x.ratePct, LIMITS.rate, 0),
+            payment: num(x.payment, LIMITS.money, 0),
+            minimum: isMinimum(x.minimum) ? x.minimum : null,
+          };
+        }) ?? d.debts.list,
     },
     build: {
       amount: num(build.amount, LIMITS.amount, d.build.amount),
@@ -497,6 +534,15 @@ export function toEngine(state: LoanPlan): {
       annualStepUpPct: state.stepUpPct,
       prepaymentChargePct: loan.fixedRate ? state.chargePct : 0,
     },
+  };
+}
+
+export function toDebt({ card, balance, ratePct, payment, minimum }: DebtState): Debt {
+  return {
+    balance: toPaise(balance),
+    annualRatePct: ratePct,
+    payment: card && minimum !== null ? MINIMUMS[minimum] : toPaise(payment),
+    gstPct: card ? GST_PCT : 0,
   };
 }
 

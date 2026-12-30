@@ -509,6 +509,7 @@ test('debts that can never be cleared are called out', async ({ page }) => {
   for (const name of ['Personal loan', 'Bike loan']) {
     await page.getByRole('button', { name: `Remove ${name}` }).click();
   }
+  await page.getByLabel('What you pay').selectOption('A fixed amount');
   await page.getByLabel('Payment a month').fill('2000');
   await expect(result(page)).toContainText('never clear your debts');
 });
@@ -518,8 +519,29 @@ test('a debt with nothing owed is not given a closing date', async ({ page }) =>
   await page.getByLabel('Amount owed').first().fill('0');
   const dates = page.getByRole('region', { name: 'Closing dates' });
   await expect(dates.getByRole('row', { name: /^Credit card/ })).toHaveText(
-    'Credit cardNothing owedNothing owed',
+    'Credit cardNothing owedNothing owedNothing owed',
   );
+});
+
+test('paying only the minimum on a card is shown to take years', async ({ page }) => {
+  await goTo(page, 'Clear debts');
+  const card = page.getByRole('group', { name: 'Credit card' });
+  const closing = page
+    .getByRole('region', { name: 'Closing dates' })
+    .getByRole('row', { name: /^Credit card/ })
+    .getByRole('cell')
+    .last();
+  await expect(closing).toHaveText('15 yr 7 mo');
+  await expect(card).toContainText('It comes to ₹4,904 this month');
+  await card.getByLabel('What you pay').selectOption('The minimum: 5% of the bill');
+  await expect(card).toContainText('HDFC Bank');
+  await card.getByLabel('What you pay').selectOption('A fixed amount');
+  await card.getByLabel('Payment a month').fill('4904');
+  await expect(closing).toHaveText('2 yr 4 mo');
+  // The same debt without the GST that only a card has.
+  await expect(card).toContainText('49.56% a year with GST');
+  await card.getByLabel('What it is').selectOption('Loan');
+  await expect(closing).toHaveText('2 yr 1 mo');
 });
 
 test('stages with decimals can add up to exactly 100%', async ({ page }) => {

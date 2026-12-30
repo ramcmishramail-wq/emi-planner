@@ -1,5 +1,17 @@
 # Changes
 
+## 1.7.0
+
+### Added
+
+- Clear debts knows credit cards. It adds the 18% GST on their interest, and shows how long paying only the minimum takes. The minimum can be worked out in the three ways that seven large banks use.
+- "When each debt closes" also shows when each one would close with your usual payments.
+- No-cost EMI says what the card company has to show you before you agree.
+
+### Changed
+
+- A debt saved by an older version counts as a credit card if its name says so, which adds the GST.
+
 ## 1.6.0
 
 Every rule was read again in the text of the RBI and of the Income-tax Act, and every calculation was tried on 279 unusual loans.

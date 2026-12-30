@@ -150,8 +150,12 @@ export function NoCostTab({ state, update }: TabProps) {
             </table>
           </div>
           <p className="note">
-            Some cards give no reward points on EMIs. If you return the item or close the EMI early,
-            the bank can take the discount back.
+            The card company has to{' '}
+            <a href="https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13155">
+              show you the interest and the discount
+            </a>{' '}
+            before you agree. Some cards give no reward points on EMIs. If you return the item or
+            close the EMI early, the bank can take the discount back.
           </p>
         </section>
       </div>

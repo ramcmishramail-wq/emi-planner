@@ -49,11 +49,14 @@ export function dayLabel(day: number): string {
   return `${Number(text.slice(8))} ${monthLabel(text.slice(0, 7))}`;
 }
 
-export function duration(months: number): string {
+/** "1 year 10 months", or "1 yr 10 mo" where there is little room. */
+export function duration(months: number, short = false): string {
   const years = Math.floor(months / 12);
   const rest = months % 12;
-  const y = years ? `${years}${NBSP}year${years === 1 ? '' : 's'}` : '';
-  const m = rest || !years ? `${rest}${NBSP}month${rest === 1 ? '' : 's'}` : '';
+  const part = (count: number, unit: string, abbreviated: string): string =>
+    `${count}${NBSP}${short ? abbreviated : count === 1 ? unit : `${unit}s`}`;
+  const y = years ? part(years, 'year', 'yr') : '';
+  const m = rest || !years ? part(rest, 'month', 'mo') : '';
   return [y, m].filter(Boolean).join(' ');
 }
 

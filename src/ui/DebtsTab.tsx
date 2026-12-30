@@ -1,13 +1,77 @@
 import { useMemo } from 'react';
-import { emiFor, planDebts, toPaise, toRupees } from '../engine/index.ts';
-import { duration, inrShort } from '../state/format.ts';
-import { LIMITS, MAX_LIST, replaceAt, toEngine, type DebtState } from '../state/planner.ts';
+import {
+  costPct,
+  emiFor,
+  paymentNow,
+  planDebts,
+  toPaise,
+  toRupees,
+  type MinimumId,
+} from '../engine/index.ts';
+import { duration, inr, inrShort, pct } from '../state/format.ts';
+import { LIMITS, MAX_LIST, replaceAt, toDebt, toEngine, type DebtState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
-import { NameField, NumberField, Stat } from './fields.tsx';
+import { NameField, NumberField, Select, Stat } from './fields.tsx';
 import { elapsedTicks } from './ticks.ts';
 
-const closing = (month = 0): string => (month === 0 ? 'Nothing owed' : duration(month));
+const KINDS = [
+  ['loan', 'Loan'],
+  ['card', 'Credit card'],
+] as const;
+/** 0 stands for a fixed amount. */
+const CARD_PAYMENTS = [
+  [0, 'A fixed amount'],
+  [5, 'The minimum: 5% of the bill'],
+  [2, 'The minimum: interest and 2%'],
+  [1, 'The minimum: interest and 1%'],
+] as const;
+const ASKED_BY: Record<MinimumId, string> = {
+  5: 'HDFC Bank and ICICI Bank do this',
+  2: 'SBI Card, Axis Bank and IndusInd Bank do this',
+  1: 'Kotak and HSBC do this',
+};
+const CARD_RULES = 'https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13155';
+
+const closing = (month = 0): string => (month === 0 ? 'Nothing owed' : duration(month, true));
+
+/** The rate and the payment of a credit card. */
+function CardFields(props: { debt: DebtState; patch: (value: Partial<DebtState>) => void }) {
+  const { debt, patch } = props;
+  const card = toDebt(debt);
+  return (
+    <>
+      <NumberField
+        label="Rate a year"
+        kind="percent"
+        value={debt.ratePct}
+        {...LIMITS.rate}
+        hint={`${pct(debt.ratePct / 12)} a month, or ${pct(costPct(card))} a year with GST`}
+        onChange={(ratePct) => patch({ ratePct })}
+      />
+      <Select
+        label="What you pay"
+        value={debt.minimum ?? 0}
+        options={CARD_PAYMENTS}
+        onChange={(id) => patch({ minimum: id === 0 ? null : id })}
+      />
+      {debt.minimum === null ? (
+        <NumberField
+          label="Payment a month"
+          kind="money"
+          value={debt.payment}
+          {...LIMITS.money}
+          onChange={(payment) => patch({ payment })}
+        />
+      ) : (
+        <p className="note">
+          {ASKED_BY[debt.minimum]}, with GST on top. It comes to {inr(paymentNow(card))} this month,
+          and less every month after that.
+        </p>
+      )}
+    </>
+  );
+}
 
 export function DebtsTab({ state, update }: TabProps) {
   const { extra, list } = state.debts;
@@ -16,27 +80,27 @@ export function DebtsTab({ state, update }: TabProps) {
   const patch = (i: number, value: Partial<DebtState>): void =>
     setList((all) => replaceAt(all, i, value));
 
-  const { byRate, bySize, alone } = useMemo(() => {
-    const debts = list.map((d) => ({
-      balance: toPaise(d.balance),
-      annualRatePct: d.ratePct,
-      payment: toPaise(d.payment),
-    }));
+  const { byRate, bySize, alone, budget } = useMemo(() => {
+    const debts = list.map(toDebt);
     return {
       byRate: planDebts(debts, toPaise(extra), 'rate'),
       bySize: planDebts(debts, toPaise(extra), 'balance'),
       alone: planDebts(debts, 0, null),
+      budget: debts.reduce((t, d) => t + paymentNow(d), toPaise(extra)),
     };
   }, [list, extra]);
 
   const { loan } = toEngine(state);
   const mine: DebtState = {
     name: 'My loan',
+    card: false,
     balance: state.loan.amount,
     ratePct: state.loan.ratePct,
     payment: toRupees(loan.emi ?? emiFor(loan.principal, loan.annualRatePct, loan.months)),
+    minimum: null,
   };
   const owing = list.some((d) => d.balance > 0);
+  const card = list.some((d) => d.card && d.balance > 0);
   const difference = byRate && bySize ? bySize.totalInterest - byRate.totalInterest : 0;
 
   return (
@@ -58,6 +122,12 @@ export function DebtsTab({ state, update }: TabProps) {
             <fieldset className="item" key={i}>
               <legend className="hidden">{debt.name || `Debt ${i + 1}`}</legend>
               <NameField label="Name" value={debt.name} onChange={(name) => patch(i, { name })} />
+              <Select
+                label="What it is"
+                value={debt.card ? 'card' : 'loan'}
+                options={KINDS}
+                onChange={(kind) => patch(i, { card: kind === 'card' })}
+              />
               <NumberField
                 label="Amount owed"
                 kind="money"
@@ -65,22 +135,26 @@ export function DebtsTab({ state, update }: TabProps) {
                 {...LIMITS.money}
                 onChange={(balance) => patch(i, { balance })}
               />
-              <div className="two">
-                <NumberField
-                  label="Rate a year"
-                  kind="percent"
-                  value={debt.ratePct}
-                  {...LIMITS.rate}
-                  onChange={(ratePct) => patch(i, { ratePct })}
-                />
-                <NumberField
-                  label="Payment a month"
-                  kind="money"
-                  value={debt.payment}
-                  {...LIMITS.money}
-                  onChange={(payment) => patch(i, { payment })}
-                />
-              </div>
+              {debt.card ? (
+                <CardFields debt={debt} patch={(value) => patch(i, value)} />
+              ) : (
+                <div className="two">
+                  <NumberField
+                    label="Rate a year"
+                    kind="percent"
+                    value={debt.ratePct}
+                    {...LIMITS.rate}
+                    onChange={(ratePct) => patch(i, { ratePct })}
+                  />
+                  <NumberField
+                    label="Payment a month"
+                    kind="money"
+                    value={debt.payment}
+                    {...LIMITS.money}
+                    onChange={(payment) => patch(i, { payment })}
+                  />
+                </div>
+              )}
               <button
                 type="button"
                 className="quiet"
@@ -96,7 +170,14 @@ export function DebtsTab({ state, update }: TabProps) {
             onClick={() =>
               setList((all) => [
                 ...all,
-                { name: `Debt ${all.length + 1}`, balance: 50_000, ratePct: 12, payment: 3_000 },
+                {
+                  name: `Debt ${all.length + 1}`,
+                  card: false,
+                  balance: 50_000,
+                  ratePct: 12,
+                  payment: 3_000,
+                  minimum: null,
+                },
               ])
             }
           >
@@ -111,10 +192,12 @@ export function DebtsTab({ state, update }: TabProps) {
               Add my loan from Plan
             </button>
           )}
-          <p className="note">
-            For a credit card, stop new spending on it and enter a fixed payment. Tax on card
-            interest is not included.
-          </p>
+          {card && (
+            <p className="note">
+              This counts on you not using the card until it is paid off. While you owe anything on
+              it, new purchases draw interest <a href={CARD_RULES}>from the day you make them</a>.
+            </p>
+          )}
         </section>
       </div>
 
@@ -136,7 +219,11 @@ export function DebtsTab({ state, update }: TabProps) {
                   value={duration(byRate.months)}
                   note="by paying the debt with the highest rate first"
                 />
-                <Stat label="Interest you will pay" value={inrShort(byRate.totalInterest)} />
+                <Stat
+                  label="Interest you will pay"
+                  value={inrShort(byRate.totalInterest)}
+                  note={card ? 'with GST on what the card charges' : undefined}
+                />
                 {alone ? (
                   <>
                     <Stat
@@ -147,16 +234,12 @@ export function DebtsTab({ state, update }: TabProps) {
                     <Stat label="Time saved" value={duration(alone.months - byRate.months)} />
                   </>
                 ) : (
-                  <Stat
-                    label="With only your usual payments"
-                    value="Never cleared"
-                    note="at least one debt keeps growing"
-                  />
+                  <Stat label="With only your usual payments" value="Not in 50 years" />
                 )}
               </dl>
               <p>
-                Pay every debt its usual amount, then put the extra on the one with the highest
-                rate. When a debt closes, move its payment to the next one.
+                Pay {inr(budget)} every month until nothing is left: the usual amount on every debt,
+                and all the rest on the one with the highest rate.
                 {difference > 0 &&
                   ` Starting with the smallest debt instead costs ${inrShort(difference)} more, but the first one may close sooner.`}
               </p>
@@ -188,6 +271,7 @@ export function DebtsTab({ state, update }: TabProps) {
                       <th scope="col">Debt</th>
                       <th scope="col">Highest rate first</th>
                       <th scope="col">Smallest debt first</th>
+                      {alone && <th scope="col">Usual payments</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -196,16 +280,25 @@ export function DebtsTab({ state, update }: TabProps) {
                         <th scope="row">{debt.name || `Debt ${i + 1}`}</th>
                         <td>{closing(byRate.closedIn[i])}</td>
                         <td>{closing(bySize.closedIn[i])}</td>
+                        {alone && <td>{closing(alone.closedIn[i])}</td>}
                       </tr>
                     ))}
                     <tr>
                       <th scope="row">Total interest</th>
                       <td>{inrShort(byRate.totalInterest)}</td>
                       <td>{inrShort(bySize.totalInterest)}</td>
+                      {alone && <td>{inrShort(alone.totalInterest)}</td>}
                     </tr>
                   </tbody>
                 </table>
               </div>
+              {card && (
+                <p className="note">
+                  Once a card is paid off, the company has{' '}
+                  <a href={CARD_RULES}>seven working days</a> to close it if you ask. After that it
+                  owes you ₹500 a day.
+                </p>
+              )}
             </section>
           </>
         )}

@@ -19,6 +19,7 @@ import {
   sanitize,
   smallestEmi,
   toConstruction,
+  toDebt,
   toEngine,
   toTax,
 } from '../src/state/planner.ts';
@@ -66,6 +67,7 @@ describe('amounts', () => {
     expect(duration(13)).toBe('1\u00a0year 1\u00a0month');
     expect(duration(24)).toBe('2\u00a0years');
     expect(duration(0)).toBe('0\u00a0months');
+    expect(duration(22, true)).toBe('1\u00a0yr 10\u00a0mo');
     expect(monthLabel('2027-01')).toBe('Jan 2027');
   });
 });
@@ -96,7 +98,14 @@ describe('saved and shared plans', () => {
         goal: 'soon',
         kept: [{ loan: { amount: 7_00_000, emi: 'x' }, stepUpPct: 999 }, ...Array(9).fill({})],
         tax: { rentedOut: 'yes', sharePct: 900, owners: [{ regime: 'old', ratePct: -4 }, 7, 8] },
-        debts: { extra: Infinity, list: [{ name: 'x'.repeat(500), balance: 5, ratePct: '9' }] },
+        debts: {
+          extra: Infinity,
+          list: [
+            { name: 'x'.repeat(500), balance: 5, ratePct: '9', minimum: 3 },
+            // From before 1.7, when a card was a debt like any other.
+            { name: 'My card', balance: 5, ratePct: 42, payment: 7 },
+          ],
+        },
         build: { stages: [{ from: '2027-06', sharePct: 101 }, { sharePct: 40 }] },
         compare: { offers: [] },
       },
@@ -121,7 +130,17 @@ describe('saved and shared plans', () => {
       { regime: 'new', ratePct: 31.2, other: 0 },
     ]);
     expect(bad.debts.extra).toBe(defaults.debts.extra);
-    expect(bad.debts.list).toEqual([{ name: 'x'.repeat(40), balance: 5, ratePct: 0, payment: 0 }]);
+    expect(bad.debts.list).toEqual([
+      {
+        name: 'x'.repeat(40),
+        card: false,
+        balance: 5,
+        ratePct: 0,
+        payment: 0,
+        minimum: null,
+      },
+      { name: 'My card', card: true, balance: 5, ratePct: 42, payment: 7, minimum: null },
+    ]);
     expect(bad.build.stages).toEqual([
       { from: '2027-06', sharePct: 0 },
       { from: defaults.build.start, sharePct: 40 },
@@ -141,6 +160,18 @@ describe('typed values to engine input', () => {
     });
     expect(plan.rateChanges?.map((c) => c.month)).toEqual([1, 6, 13]);
     expect(plan.prepayments?.[0]?.month).toBe(12);
+  });
+
+  it('adds GST and a minimum payment only to a card', () => {
+    const [card] = defaults.debts.list;
+    if (!card) throw new Error('no debts');
+    expect(toDebt(card)).toMatchObject({
+      balance: 80_000_00,
+      gstPct: 18,
+      payment: { sharePct: 2 },
+    });
+    expect(toDebt({ ...card, minimum: null }).payment).toBe(5_000_00);
+    expect(toDebt({ ...card, card: false })).toMatchObject({ gstPct: 0, payment: 5_000_00 });
   });
 
   it('charges for prepaying only on a fixed rate', () => {
