@@ -10,3 +10,8 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // The planner works without this. It only adds offline use, so a failure is not an error.
+  navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+}

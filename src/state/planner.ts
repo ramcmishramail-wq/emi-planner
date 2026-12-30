@@ -4,9 +4,13 @@ import {
   monthsBetween,
   toPaise,
   type Adjust,
+  type ConstructionLoan,
   type Loan,
   type PlanOptions,
+  type RateAdjust,
   type RateBasis,
+  type TaxHome,
+  type TaxOwner,
 } from '../engine/index.ts';
 
 /** Everything the user can type, in rupees, percent and 'YYYY-MM'. */
@@ -15,9 +19,27 @@ export interface PlannerState {
   chargePct: number;
   stepUpPct: number;
   prepayments: { amount: number; from: string; everyMonths: number; adjust: Adjust }[];
-  rateChanges: { from: string; ratePct: number; adjust: Adjust }[];
+  rateChanges: { from: string; ratePct: number; adjust: RateAdjust }[];
+  /** Month by which the user wants to be debt-free. */
+  goal: string;
   returnPct: number;
-  tax: { regime: 'old' | 'new'; ratePct: number; other: number };
+  tax: {
+    rentedOut: boolean;
+    rent: number;
+    municipalTax: number;
+    /** The first owner's share. A second owner has the rest. */
+    sharePct: number;
+    owners: OwnerState[];
+  };
+  debts: { extra: number; list: DebtState[] };
+  build: {
+    amount: number;
+    ratePct: number;
+    months: number;
+    start: string;
+    possession: string;
+    stages: { from: string; sharePct: number }[];
+  };
   compare: { amount: number; offers: OfferState[] };
   transfer: {
     outstanding: number;
@@ -36,6 +58,19 @@ export interface PlannerState {
     savings: number;
     dutyPct: number;
   };
+}
+
+export interface OwnerState {
+  regime: 'old' | 'new';
+  ratePct: number;
+  other: number;
+}
+
+export interface DebtState {
+  name: string;
+  balance: number;
+  ratePct: number;
+  payment: number;
 }
 
 export interface OfferState {
@@ -62,7 +97,9 @@ export const LIMITS = {
   returnPct: { min: 0, max: 40 },
 } as const;
 
-const MAX_LIST = 12;
+export const MAX_LIST = 12;
+/** Longest construction the planner models, in months. */
+const MAX_BUILD = 120;
 export const MAX_OFFERS = 4;
 
 /** `today` is passed in so that tests don't depend on the date. */
@@ -77,8 +114,36 @@ export function defaultState(today: Date): PlannerState {
       { amount: 1_00_000, from: addMonths(firstEmi, 11), everyMonths: 12, adjust: 'tenure' },
     ],
     rateChanges: [],
+    goal: addMonths(firstEmi, 119),
     returnPct: 7,
-    tax: { regime: 'new', ratePct: 31.2, other: 50_000 },
+    tax: {
+      rentedOut: false,
+      rent: 20_000,
+      municipalTax: 5_000,
+      sharePct: 50,
+      owners: [{ regime: 'new', ratePct: 31.2, other: 50_000 }],
+    },
+    debts: {
+      extra: 5_000,
+      list: [
+        { name: 'Credit card', balance: 80_000, ratePct: 42, payment: 5_000 },
+        { name: 'Personal loan', balance: 3_00_000, ratePct: 13, payment: 10_000 },
+        { name: 'Bike loan', balance: 50_000, ratePct: 10, payment: 3_000 },
+      ],
+    },
+    build: {
+      amount: 50_00_000,
+      ratePct: 8.5,
+      months: 240,
+      start: firstEmi,
+      possession: addMonths(firstEmi, 29),
+      stages: [
+        { from: firstEmi, sharePct: 20 },
+        { from: addMonths(firstEmi, 6), sharePct: 30 },
+        { from: addMonths(firstEmi, 14), sharePct: 30 },
+        { from: addMonths(firstEmi, 22), sharePct: 15 },
+      ],
+    },
     compare: {
       amount: 5_00_000,
       offers: [
@@ -118,6 +183,9 @@ const int = (value: unknown, bounds: Bounds, fallback: number): number =>
 const month = (value: unknown, fallback: string): string =>
   typeof value === 'string' && isMonth(value) ? value : fallback;
 const adjust = (value: unknown): Adjust => (value === 'emi' ? 'emi' : 'tenure');
+const rateAdjust = (value: unknown): RateAdjust => (value === 'both' ? 'both' : adjust(value));
+const text = (value: unknown, fallback: string): string =>
+  typeof value === 'string' ? value.slice(0, 40) : fallback;
 const list = (value: unknown, max: number): Bag[] | null =>
   Array.isArray(value) ? value.slice(0, max).map(bag) : null;
 
@@ -130,18 +198,26 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
   const loan = bag(s.loan);
   const tax = bag(s.tax);
   const compare = bag(s.compare);
+  const debts = bag(s.debts);
+  const build = bag(s.build);
   const transfer = bag(s.transfer);
   const afford = bag(s.afford);
   const d = defaults;
   const firstEmi = month(loan.firstEmi, d.loan.firstEmi);
   const offers = list(compare.offers, MAX_OFFERS)?.map((o, i) => ({
-    name: typeof o.name === 'string' ? o.name.slice(0, 40) : `Offer ${i + 1}`,
+    name: text(o.name, `Offer ${i + 1}`),
     ratePct: num(o.ratePct, LIMITS.rate, 10),
     basis: o.basis === 'flat' ? ('flat' as const) : ('reducing' as const),
     months: int(o.months, LIMITS.months, 48),
     feePct: num(o.feePct, LIMITS.chargePct, 0),
     feeFlat: num(o.feeFlat, LIMITS.money, 0),
   }));
+  const owners = list(tax.owners, 2)?.map((o) => ({
+    regime: o.regime === 'old' ? ('old' as const) : ('new' as const),
+    ratePct: num(o.ratePct, LIMITS.pct, 31.2),
+    other: num(o.other, LIMITS.money, 0),
+  }));
+  const buildStart = month(build.start, d.build.start);
   return {
     loan: {
       amount: num(loan.amount, LIMITS.amount, d.loan.amount),
@@ -163,13 +239,38 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
       list(s.rateChanges, MAX_LIST)?.map((c) => ({
         from: month(c.from, firstEmi),
         ratePct: num(c.ratePct, LIMITS.rate, d.loan.ratePct),
-        adjust: adjust(c.adjust),
+        adjust: rateAdjust(c.adjust),
       })) ?? d.rateChanges,
     returnPct: num(s.returnPct, LIMITS.returnPct, d.returnPct),
+    goal: month(s.goal, addMonths(firstEmi, 119)),
     tax: {
-      regime: tax.regime === 'old' ? 'old' : 'new',
-      ratePct: num(tax.ratePct, LIMITS.pct, d.tax.ratePct),
-      other: num(tax.other, LIMITS.money, d.tax.other),
+      rentedOut: tax.rentedOut === true,
+      rent: num(tax.rent, LIMITS.money, d.tax.rent),
+      municipalTax: num(tax.municipalTax, LIMITS.money, d.tax.municipalTax),
+      sharePct: num(tax.sharePct, LIMITS.pct, d.tax.sharePct),
+      owners: owners?.length ? owners : d.tax.owners,
+    },
+    debts: {
+      extra: num(debts.extra, LIMITS.money, d.debts.extra),
+      list:
+        list(debts.list, MAX_LIST)?.map((x, i) => ({
+          name: text(x.name, `Debt ${i + 1}`),
+          balance: num(x.balance, LIMITS.money, 0),
+          ratePct: num(x.ratePct, LIMITS.rate, 0),
+          payment: num(x.payment, LIMITS.money, 0),
+        })) ?? d.debts.list,
+    },
+    build: {
+      amount: num(build.amount, LIMITS.amount, d.build.amount),
+      ratePct: num(build.ratePct, LIMITS.rate, d.build.ratePct),
+      months: int(build.months, LIMITS.months, d.build.months),
+      start: buildStart,
+      possession: month(build.possession, addMonths(buildStart, 29)),
+      stages:
+        list(build.stages, MAX_LIST)?.map((x) => ({
+          from: month(x.from, buildStart),
+          sharePct: num(x.sharePct, LIMITS.pct, 0),
+        })) ?? d.build.stages,
     },
     compare: {
       amount: num(compare.amount, LIMITS.amount, d.compare.amount),
@@ -249,3 +350,39 @@ export function toEngine(state: PlannerState): {
     },
   };
 }
+
+export function toConstruction(build: PlannerState['build']): ConstructionLoan {
+  const at = (month: string): number =>
+    Math.min(MAX_BUILD, Math.max(1, monthsBetween(build.start, month) + 1));
+  return {
+    principal: toPaise(build.amount),
+    annualRatePct: build.ratePct,
+    months: build.months,
+    start: build.start,
+    possession: at(build.possession),
+    stages: build.stages.map((s) => ({ month: at(s.from), sharePct: s.sharePct })),
+  };
+}
+
+export function toTax(
+  tax: PlannerState['tax'],
+  completed: string | null,
+): { owners: TaxOwner[]; home: TaxHome } {
+  const shares = tax.owners.length > 1 ? [tax.sharePct, 100 - tax.sharePct] : [100];
+  return {
+    owners: tax.owners.map((o, i) => ({
+      sharePct: shares[i] ?? 0,
+      regime: o.regime,
+      marginalRatePct: o.ratePct,
+      otherSection123: toPaise(o.other),
+    })),
+    home: {
+      rent: tax.rentedOut ? toPaise(tax.rent) : null,
+      municipalTax: toPaise(tax.municipalTax),
+      completed,
+    },
+  };
+}
+
+export const replaceAt = <T>(items: readonly T[], index: number, patch: Partial<T>): T[] =>
+  items.map((item, i) => (i === index ? { ...item, ...patch } : item));

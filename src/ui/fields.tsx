@@ -7,7 +7,7 @@ interface NumberFieldProps {
   onChange: (value: number) => void;
   min: number;
   max: number;
-  kind?: 'money' | 'percent' | 'number';
+  kind?: 'money' | 'percent' | 'number' | 'count';
   hint?: ReactNode;
 }
 
@@ -17,16 +17,20 @@ const grouped = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 export function NumberField(props: NumberFieldProps) {
   const { label, value, onChange, min, max, kind = 'number', hint } = props;
   const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
+  /** What is being typed, and the value the planner had after the last keystroke. */
+  const [draft, setDraft] = useState<{ text: string; value: number } | null>(null);
+  // If the value has changed since, something else changed it, and the typed text is out of date.
+  const typed = draft !== null && draft.value === value ? draft.text : null;
 
   const check = (text: string): number | string => {
     const parsed = parseAmount(text);
     if (parsed === null) return kind === 'money' ? 'Enter an amount in rupees' : 'Enter a number';
+    if (kind === 'count' && !Number.isInteger(parsed)) return 'Enter a whole number';
     if (parsed >= min && parsed <= max) return parsed;
     const show = (x: number): string => (kind === 'money' ? inrShort(x * 100) : String(x));
     return `Enter ${show(min)} to ${show(max)}`;
   };
-  const checked = draft === null ? null : check(draft);
+  const checked = typed === null ? null : check(typed);
   const error = typeof checked === 'string' ? checked : null;
   const note = error ?? hint ?? (kind === 'money' && value >= 1e5 ? inrShort(value * 100) : null);
 
@@ -40,13 +44,14 @@ export function NumberField(props: NumberFieldProps) {
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          value={draft ?? grouped.format(value)}
+          value={typed ?? grouped.format(value)}
           aria-invalid={error !== null}
           aria-describedby={note ? `${id}-note` : undefined}
           onFocus={(e) => e.target.select()}
           onChange={(e) => {
-            setDraft(e.target.value);
-            const next = check(e.target.value);
+            const text = e.target.value;
+            const next = check(text);
+            setDraft({ text, value: typeof next === 'number' ? next : value });
             if (typeof next === 'number') onChange(next);
           }}
           onBlur={() => setDraft(null)}
@@ -76,17 +81,19 @@ export function TenureField(props: {
       <legend>{label}</legend>
       <NumberField
         label="Years"
+        kind="count"
         value={years}
         min={0}
         max={40}
-        onChange={(y) => onChange(clampTenure(Math.round(y) * 12 + months))}
+        onChange={(y) => onChange(clampTenure(y * 12 + months))}
       />
       <NumberField
         label="Months"
+        kind="count"
         value={months}
         min={0}
         max={11}
-        onChange={(m) => onChange(clampTenure(years * 12 + Math.round(m)))}
+        onChange={(m) => onChange(clampTenure(years * 12 + m))}
       />
     </fieldset>
   );
@@ -176,6 +183,27 @@ export function Stat(props: {
         <span className="value">{props.value}</span>
         {props.note && <span className="note">{props.note}</span>}
       </dd>
+    </div>
+  );
+}
+
+export function NameField(props: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      <div className="box">
+        <input
+          id={id}
+          value={props.value}
+          maxLength={40}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+      </div>
     </div>
   );
 }

@@ -497,3 +497,38 @@ summary {
     display: none;
   }
 }
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.visit {
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  margin-bottom: 16px;
+}
+@media (max-width: 699px) {
+  .visit {
+    grid-template-columns: 1fr 1fr;
+  }
+  .visit p {
+    grid-column: 1 / -1;
+  }
+}
+.owner {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.rules {
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}

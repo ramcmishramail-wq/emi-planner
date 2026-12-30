@@ -1,18 +1,18 @@
 import { useMemo } from 'react';
 import {
-  financialYearLabel,
+  addMonths,
+  extraToFinishBy,
+  monthsBetween,
   prepayOrInvest,
   rateShocks,
-  TAX_LIMITS,
-  taxByYear,
-  toPaise,
   type Loan,
+  type PlanOptions,
   type Schedule,
 } from '../engine/index.ts';
-import { duration, inr, inrShort, pct } from '../state/format.ts';
-import { LIMITS } from '../state/planner.ts';
+import { duration, inr, inrShort, monthLabel, pct } from '../state/format.ts';
+import { LIMITS, MAX_LIST } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
-import { NumberField, Select, Stat } from './fields.tsx';
+import { MonthField, NumberField, Stat } from './fields.tsx';
 
 export function ShockCard({ loan }: { loan: Loan }) {
   const shocks = rateShocks(loan, [-1, -0.5, -0.25, 0.25, 0.5, 1, 2]);
@@ -87,83 +87,46 @@ export function InvestCard(props: TabProps & { baseline: Schedule; plan: Schedul
   );
 }
 
-export function TaxCard({ state, update, plan }: TabProps & { plan: Schedule }) {
-  const { tax } = state;
-  const setTax = (patch: Partial<typeof tax>): void =>
-    update((s) => ({ ...s, tax: { ...s.tax, ...patch } }));
-  const years = useMemo(
-    () => taxByYear(plan, { marginalRatePct: tax.ratePct, otherSection123: toPaise(tax.other) }),
-    [plan, tax.ratePct, tax.other],
-  );
-  const total = years.reduce((t, y) => t + y.taxSaved, 0);
+export function GoalCard(props: TabProps & { loan: Loan; options: PlanOptions; plan: Schedule }) {
+  const { state, update, loan, options, plan } = props;
+  const target = Math.max(1, monthsBetween(loan.firstEmi, state.goal) + 1);
+  const extra = useMemo(() => extraToFinishBy(loan, options, target), [loan, options, target]);
+  const firstYear = Number(loan.firstEmi.slice(0, 4));
   return (
     <section className="card">
-      <h2>Tax saving on a home loan</h2>
-      <Select
-        label="Tax regime"
-        value={tax.regime}
-        options={[
-          ['new', 'New regime'],
-          ['old', 'Old regime'],
-        ]}
-        onChange={(regime) => setTax({ regime })}
+      <h2>Finish by a date</h2>
+      <MonthField
+        label="I want the loan gone by"
+        value={state.goal}
+        fromYear={firstYear}
+        toYear={firstYear + 40}
+        onChange={(goal) => update((s) => ({ ...s, goal }))}
       />
-      {tax.regime === 'new' ? (
-        <p>
-          The new regime gives no deduction for a home you live in, so there is nothing to add here.
+      {extra === 0 ? (
+        <p aria-live="polite">
+          Your plan already does this. It ends in{' '}
+          {monthLabel(addMonths(loan.firstEmi, plan.months - 1))}.
         </p>
       ) : (
         <>
-          <div className="grid2">
-            <NumberField
-              label="Your top tax rate, with cess"
-              kind="percent"
-              value={tax.ratePct}
-              {...LIMITS.pct}
-              onChange={(ratePct) => setTax({ ratePct })}
-            />
-            <NumberField
-              label="Other 80C savings a year"
-              kind="money"
-              value={tax.other}
-              {...LIMITS.money}
-              hint="EPF, PPF, ELSS, life insurance"
-              onChange={(other) => setTax({ other })}
-            />
-          </div>
-          <dl className="stats">
-            <Stat label="Tax saved over the loan" value={inrShort(total)} />
-          </dl>
-          <details>
-            <summary>Year by year</summary>
-            <div className="scroll" tabIndex={0} role="region" aria-label="Tax table">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Year</th>
-                    <th scope="col">Interest deducted</th>
-                    <th scope="col">Principal deducted</th>
-                    <th scope="col">Tax saved</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {years.map((y) => (
-                    <tr key={y.startYear}>
-                      <th scope="row">{financialYearLabel(y.startYear)}</th>
-                      <td>{inr(y.interestDeduction)}</td>
-                      <td>{inr(y.principalDeduction)}</td>
-                      <td>{inr(y.taxSaved)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-          <p className="note">
-            For a finished home you live in. Up to {inrShort(TAX_LIMITS.interest)} of interest
-            (section 22 of the Income-tax Act, 2025, earlier 24(b)) and{' '}
-            {inrShort(TAX_LIMITS.principal)} of principal (section 123, earlier 80C) a year.
+          <p aria-live="polite">
+            Pay <b>{inr(extra)}</b> more every month, on top of your plan.
           </p>
+          <button
+            type="button"
+            disabled={state.prepayments.length >= MAX_LIST}
+            onClick={() =>
+              update((s) => ({
+                ...s,
+                prepayments: [
+                  ...s.prepayments,
+                  { amount: extra / 100, from: loan.firstEmi, everyMonths: 1, adjust: 'tenure' },
+                ],
+              }))
+            }
+          >
+            Add this to my plan
+          </button>
         </>
       )}
     </section>

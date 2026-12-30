@@ -7,8 +7,11 @@ import {
   type ReactNode,
 } from 'react';
 import { axisMoney, inr } from '../state/format.ts';
+import { valueTicks, type Tick } from './ticks.ts';
 
-const PAD = { top: 12, right: 12, bottom: 26, left: 46 };
+/** Room for one label under the chart, in pixels. */
+const LABEL_WIDTH = 62;
+const PAD = { top: 12, right: 20, bottom: 26, left: 46 };
 const HEIGHT = 240;
 
 export interface Series {
@@ -33,23 +36,13 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-/** Round tick values covering [min, max]. */
-export function ticks(min: number, max: number, count = 4): number[] {
-  if (max <= min) return [min];
-  const raw = (max - min) / count;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = ([1, 2, 2.5, 5, 10].find((m) => m * power >= raw) ?? 10) * power;
-  const start = Math.floor(min / step);
-  const end = Math.ceil(max / step);
-  return Array.from({ length: end - start + 1 }, (_, i) => (start + i) * step);
-}
-
 interface FrameProps {
   label: string;
   series: readonly Series[];
   count: number;
   xLabel: (index: number) => string;
-  xTick: (index: number) => string;
+  /** Labels under the chart, given how many fit. */
+  xTicks: (most: number) => Tick[];
   yTicks: readonly number[];
   mark: 'line' | 'bar';
   x: (index: number, width: number) => number;
@@ -85,9 +78,7 @@ function Frame(props: FrameProps) {
     e.preventDefault();
     setActive(Math.max(0, Math.min(count - 1, (active ?? (step > 0 ? -1 : count)) + step)));
   };
-  const fit = Math.max(1, Math.ceil(count / Math.max(2, Math.floor(inner / 70))));
-  // Lines run month by month, so their labels land on whole years once a year fits.
-  const labelEvery = props.mark === 'line' && fit > 6 ? Math.ceil(fit / 12) * 12 : fit;
+  const labels = props.xTicks(Math.floor(inner / LABEL_WIDTH));
 
   return (
     <div className="chart" ref={ref}>
@@ -131,13 +122,11 @@ function Frame(props: FrameProps) {
               </text>
             </g>
           ))}
-          {Array.from({ length: count }, (_, i) => i)
-            .filter((i) => i % labelEvery === 0)
-            .map((i) => (
-              <text key={i} className="tick" x={x(i)} y={HEIGHT - 8} textAnchor="middle">
-                {props.xTick(i)}
-              </text>
-            ))}
+          {labels.map(({ index, text }) => (
+            <text key={index} className="tick" x={x(index)} y={HEIGHT - 8} textAnchor="middle">
+              {text}
+            </text>
+          ))}
           {props.mark === 'line' && active !== null && (
             <line
               className="cross"
@@ -175,7 +164,8 @@ interface ChartProps {
   label: string;
   series: readonly Series[];
   xLabel: (index: number) => string;
-  xTick: (index: number) => string;
+  /** Labels under the chart, given how many fit. */
+  xTicks: (most: number) => Tick[];
 }
 
 export function LineChart({ series, ...rest }: ChartProps) {
@@ -187,7 +177,7 @@ export function LineChart({ series, ...rest }: ChartProps) {
       series={series}
       count={count}
       mark="line"
-      yTicks={ticks(Math.min(0, ...all), Math.max(0, ...all))}
+      yTicks={valueTicks(Math.min(0, ...all), Math.max(0, ...all))}
       x={(i, w) => (i / (count - 1)) * w}
       indexAt={(px, w) => Math.round((px / w) * (count - 1))}
     >
@@ -228,7 +218,7 @@ export function StackedBars({ series, ...rest }: ChartProps) {
       series={series}
       count={count}
       mark="bar"
-      yTicks={ticks(0, Math.max(1, ...totals))}
+      yTicks={valueTicks(0, Math.max(1, ...totals))}
       x={(i, w) => ((i + 0.5) / count) * w}
       indexAt={(px, w) => Math.floor((px / w) * count)}
     >

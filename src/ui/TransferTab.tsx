@@ -5,6 +5,14 @@ import { LIMITS, type PlannerState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart } from './charts.tsx';
 import { NumberField, Stat, TenureField } from './fields.tsx';
+import { elapsedTicks } from './ticks.ts';
+
+const paysOff = (month: number | null): string | undefined => {
+  if (month === null) return undefined;
+  return month === 0
+    ? 'and you are ahead from day one'
+    : `and pays for itself after ${duration(month)}`;
+};
 
 export function TransferTab({ state, update }: TabProps) {
   const t = state.transfer;
@@ -74,11 +82,7 @@ export function TransferTab({ state, update }: TabProps) {
               label={worth ? 'Switching saves' : 'Switching costs you'}
               value={inrShort(Math.abs(result.netSaving))}
               note={
-                worth
-                  ? result.breakEvenMonth !== null
-                    ? `and pays for itself after ${duration(result.breakEvenMonth)}`
-                    : undefined
-                  : 'more than staying, over the whole loan'
+                worth ? paysOff(result.breakEvenMonth) : 'more than staying, over the whole loan'
               }
             />
             <Stat label="EMI now" value={inr(result.currentEmi)} />
@@ -112,7 +116,7 @@ export function TransferTab({ state, update }: TabProps) {
               { name: 'Ahead, or behind if below zero', slot: 1, values: result.cumulative },
             ]}
             xLabel={(i) => (i === 0 ? 'On the day you switch' : `After ${duration(i)}`)}
-            xTick={(i) => `${Number((i / 12).toFixed(1))}y`}
+            xTicks={(most) => elapsedTicks(result.cumulative.length, most)}
           />
           <details>
             <summary>Show as a table</summary>

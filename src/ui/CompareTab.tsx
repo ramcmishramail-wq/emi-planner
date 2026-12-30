@@ -1,17 +1,15 @@
-import { useId } from 'react';
 import { evaluateOffer, flatToReducingPct, toPaise } from '../engine/index.ts';
 import { inr, pct } from '../state/format.ts';
-import { GST_PCT, LIMITS, MAX_OFFERS, type OfferState } from '../state/planner.ts';
+import { GST_PCT, LIMITS, MAX_OFFERS, replaceAt, type OfferState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
-import { NumberField, Select, TenureField } from './fields.tsx';
+import { NameField, NumberField, Select, TenureField } from './fields.tsx';
 
 export function CompareTab({ state, update }: TabProps) {
   const { amount, offers } = state.compare;
-  const nameId = useId();
   const setOffers = (change: (offers: OfferState[]) => OfferState[]): void =>
     update((s) => ({ ...s, compare: { ...s.compare, offers: change(s.compare.offers) } }));
   const patch = (index: number, value: Partial<OfferState>): void =>
-    setOffers((all) => all.map((o, i) => (i === index ? { ...o, ...value } : o)));
+    setOffers((all) => replaceAt(all, index, value));
 
   const results = offers.map((offer) =>
     evaluateOffer(toPaise(amount), {
@@ -58,17 +56,7 @@ export function CompareTab({ state, update }: TabProps) {
           const best = offers.length > 1 && winners.length === 1 && winners[0] === offer;
           return (
             <section className="card" key={i} aria-label={offer.name || `Offer ${i + 1}`}>
-              <div className="field">
-                <label htmlFor={`${nameId}-${i}`}>Name</label>
-                <div className="box">
-                  <input
-                    id={`${nameId}-${i}`}
-                    value={offer.name}
-                    maxLength={40}
-                    onChange={(e) => patch(i, { name: e.target.value })}
-                  />
-                </div>
-              </div>
+              <NameField label="Name" value={offer.name} onChange={(name) => patch(i, { name })} />
               <Select
                 label="How interest is quoted"
                 value={offer.basis}
@@ -113,7 +101,7 @@ export function CompareTab({ state, update }: TabProps) {
               <dl className="ledger">
                 <div className="lead">
                   <dt>APR{best && ' (cheapest)'}</dt>
-                  <dd>{result.aprPct === null ? 'Fees exceed loan' : pct(result.aprPct)}</dd>
+                  <dd>{result.aprPct === null ? 'Fees too high' : pct(result.aprPct)}</dd>
                 </div>
                 <div>
                   <dt>EMI</dt>

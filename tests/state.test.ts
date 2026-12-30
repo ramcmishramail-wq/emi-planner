@@ -12,10 +12,12 @@ import {
   decodeState,
   defaultState,
   encodeState,
+  replaceAt,
   sanitize,
+  toConstruction,
   toEngine,
+  toTax,
 } from '../src/state/planner.ts';
-import { ticks } from '../src/ui/charts.tsx';
 
 const defaults = defaultState(new Date(2026, 11, 30));
 
@@ -58,14 +60,6 @@ describe('amounts', () => {
   });
 });
 
-describe('chart ticks', () => {
-  it('cover the data with round steps', () => {
-    expect(ticks(0, 97)).toEqual([0, 25, 50, 75, 100]);
-    expect(ticks(-3, 8)[0]).toBeLessThanOrEqual(-3);
-    expect(ticks(0, 0)).toEqual([0]);
-  });
-});
-
 describe('saved and shared plans', () => {
   it('survive a round trip through a link, including other scripts', () => {
     const state = structuredClone(defaults);
@@ -87,7 +81,11 @@ describe('saved and shared plans', () => {
       {
         loan: { amount: 'lots', ratePct: 1e9, months: 12.5, firstEmi: '2027-99' },
         prepayments: [{ amount: -1, from: 5, everyMonths: 0.001 }, null],
-        rateChanges: Array(5000).fill({ ratePct: 9 }),
+        rateChanges: Array(5000).fill({ ratePct: 9, adjust: 'both' }),
+        goal: 'soon',
+        tax: { rentedOut: 'yes', sharePct: 900, owners: [{ regime: 'old', ratePct: -4 }, 7, 8] },
+        debts: { extra: Infinity, list: [{ name: 'x'.repeat(500), balance: 5, ratePct: '9' }] },
+        build: { stages: [{ from: '2027-06', sharePct: 101 }, { sharePct: 40 }] },
         compare: { offers: [] },
       },
       defaults,
@@ -96,7 +94,20 @@ describe('saved and shared plans', () => {
     expect(bad.prepayments).toHaveLength(2);
     expect(bad.prepayments[0]).toMatchObject({ amount: 0, everyMonths: 0 });
     expect(bad.rateChanges).toHaveLength(12);
+    expect(bad.rateChanges[0]?.adjust).toBe('both');
     expect(bad.compare.offers).toEqual(defaults.compare.offers);
+    expect(bad.goal).toBe('2036-12');
+    expect(bad.tax).toMatchObject({ rentedOut: false, sharePct: 50 });
+    expect(bad.tax.owners).toEqual([
+      { regime: 'old', ratePct: 31.2, other: 0 },
+      { regime: 'new', ratePct: 31.2, other: 0 },
+    ]);
+    expect(bad.debts.extra).toBe(defaults.debts.extra);
+    expect(bad.debts.list).toEqual([{ name: 'x'.repeat(40), balance: 5, ratePct: 0, payment: 0 }]);
+    expect(bad.build.stages).toEqual([
+      { from: '2027-06', sharePct: 0 },
+      { from: defaults.build.start, sharePct: 40 },
+    ]);
   });
 });
 
@@ -122,5 +133,36 @@ describe('typed values to engine input', () => {
     };
     expect(run(fixed)).toBeGreaterThan(0);
     expect(run({ ...fixed, loan: defaults.loan })).toBe(0);
+  });
+});
+
+describe('construction and tax input', () => {
+  it('turns dates into months from the first payment, within ten years', () => {
+    const build = { ...defaults.build, start: '2027-01', possession: '2060-01' };
+    const input = toConstruction({
+      ...build,
+      stages: [
+        { from: '2026-05', sharePct: 10 },
+        { from: '2027-07', sharePct: 90 },
+      ],
+    });
+    expect(input.possession).toBe(120);
+    expect(input.stages.map((s) => s.month)).toEqual([1, 7]);
+  });
+
+  it('gives a single owner everything and splits a joint loan', () => {
+    const tax = { ...defaults.tax, sharePct: 70 };
+    expect(toTax(tax, null).owners.map((o) => o.sharePct)).toEqual([100]);
+    const [owner] = tax.owners;
+    if (!owner) throw new Error('no owner');
+    const joint = toTax({ ...tax, rentedOut: true, owners: [owner, owner] }, '2029-01');
+    expect(joint.owners.map((o) => o.sharePct)).toEqual([70, 30]);
+    expect(joint.home).toEqual({ rent: 20_000_00, municipalTax: 5_000_00, completed: '2029-01' });
+  });
+
+  it('changes one item of a list and leaves the rest alone', () => {
+    const items = [{ a: 1 }, { a: 2 }];
+    expect(replaceAt(items, 1, { a: 5 })).toEqual([{ a: 1 }, { a: 5 }]);
+    expect(items[1]).toEqual({ a: 2 });
   });
 });

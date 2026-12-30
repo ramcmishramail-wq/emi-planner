@@ -6,15 +6,18 @@ import {
   financialYearLabel,
   scheduleToCsv,
   type Adjust,
+  type RateAdjust,
   type Schedule,
 } from '../engine/index.ts';
 import { duration, inr, inrShort, monthLabel } from '../state/format.ts';
-import { LIMITS, toEngine, type PlannerState } from '../state/planner.ts';
+import { LIMITS, MAX_LIST, replaceAt, toEngine, type PlannerState } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
 import { LineChart, StackedBars } from './charts.tsx';
 import { MonthField, NumberField, Select, Stat, TenureField } from './fields.tsx';
-import { InvestCard, ShockCard, TaxCard } from './PlanCards.tsx';
+import { GoalCard, InvestCard, ShockCard } from './PlanCards.tsx';
 import { ScheduleTable } from './ScheduleTable.tsx';
+import { TaxCard } from './TaxCard.tsx';
+import { calendarTicks, yearTicks } from './ticks.ts';
 
 const REPEAT = [
   [0, 'Once'],
@@ -28,10 +31,8 @@ const PREPAY_ADJUST = [
 const RATE_ADJUST = [
   ['tenure', 'Tenure'],
   ['emi', 'EMI'],
+  ['both', 'Half in each'],
 ] as const;
-
-const replaceAt = <T,>(items: readonly T[], index: number, patch: Partial<T>): T[] =>
-  items.map((item, i) => (i === index ? { ...item, ...patch } : item));
 
 function Inputs({ state, update }: TabProps) {
   const { loan } = state;
@@ -147,7 +148,7 @@ function Inputs({ state, update }: TabProps) {
         ))}
         <button
           type="button"
-          disabled={state.prepayments.length >= 12}
+          disabled={state.prepayments.length >= MAX_LIST}
           onClick={() =>
             update((s) => ({
               ...s,
@@ -189,7 +190,7 @@ function Inputs({ state, update }: TabProps) {
               toYear={firstYear + 30}
               onChange={(from) => setRate(i, { from })}
             />
-            <Select<Adjust>
+            <Select<RateAdjust>
               label="What changes"
               value={c.adjust}
               options={RATE_ADJUST}
@@ -208,7 +209,7 @@ function Inputs({ state, update }: TabProps) {
         ))}
         <button
           type="button"
-          disabled={state.rateChanges.length >= 12}
+          disabled={state.rateChanges.length >= MAX_LIST}
           onClick={() =>
             update((s) => ({
               ...s,
@@ -247,10 +248,11 @@ function download(schedule: Schedule): void {
 }
 
 export function PlanTab({ state, update }: TabProps) {
-  const { loan, baseline, plan } = useMemo(() => {
+  const { loan, options, baseline, plan } = useMemo(() => {
     const engine = toEngine(state);
     return {
       loan: engine.loan,
+      options: engine.plan,
       baseline: buildSchedule(engine.loan, engine.baseline),
       plan: buildSchedule(engine.loan, engine.plan),
     };
@@ -260,7 +262,9 @@ export function PlanTab({ state, update }: TabProps) {
   const saved = baseline.totalPaid - plan.totalPaid;
   const sooner = baseline.months - plan.months;
   const ends = (s: Schedule): string => monthLabel(addMonths(loan.firstEmi, s.months - 1));
-  const highestEmi = Math.max(...plan.rows.map((r) => r.emi));
+  // The last instalment settles the balance and can be a few rupees over the EMI.
+  const highestEmi = Math.max(plan.firstEmi, ...plan.rows.slice(0, -1).map((r) => r.emi));
+  const points = Math.max(plan.months, extra ? baseline.months : 0) + 1;
 
   const years = useMemo(() => {
     const start = financialYear(loan.firstEmi);
@@ -333,7 +337,7 @@ export function PlanTab({ state, update }: TabProps) {
                 : [{ name: 'Balance', slot: 1, values: balances(plan) }]
             }
             xLabel={balanceAt}
-            xTick={(i) => addMonths(loan.firstEmi, i).slice(0, 4)}
+            xTicks={(most) => calendarTicks(addMonths(loan.firstEmi, -1), points, most)}
           />
         </section>
 
@@ -346,13 +350,14 @@ export function PlanTab({ state, update }: TabProps) {
               { name: 'Interest', slot: 2, values: years.interest },
             ]}
             xLabel={(i) => `April to March ${financialYearLabel(years.start + i)}`}
-            xTick={(i) => financialYearLabel(years.start + i)}
+            xTicks={(most) => yearTicks(years.start, years.principal.length, most)}
           />
         </section>
 
+        <GoalCard state={state} update={update} loan={loan} options={options} plan={plan} />
         <ShockCard loan={loan} />
         {extra && <InvestCard state={state} update={update} baseline={baseline} plan={plan} />}
-        <TaxCard state={state} update={update} plan={plan} />
+        <TaxCard state={state} update={update} rows={plan.rows} completed={null} />
 
         <section className="card">
           <div className="row">
