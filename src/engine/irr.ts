@@ -37,3 +37,9 @@ export function aprPct(netDisbursed: number, instalments: readonly number[]): nu
   const monthly = monthlyIrr([netDisbursed, ...instalments.map((x) => -x)]);
   return monthly === null ? null : monthly * 1200;
 }
+
+/** Monthly rate that makes money grow by `annualPct` in a year, as funds quote their returns. */
+export const monthlyGrowth = (annualPct: number): number => (1 + annualPct / 100) ** (1 / 12) - 1;
+
+/** The growth in a year that a monthly rate adds up to. A loan at 8.5% costs 8.84% this way. */
+export const yearlyGrowthPct = (monthly: number): number => ((1 + monthly) ** 12 - 1) * 100;

@@ -1,5 +1,5 @@
 import type { Paise } from './money.ts';
-import { monthlyIrr } from './irr.ts';
+import { monthlyGrowth, monthlyIrr, yearlyGrowthPct } from './irr.ts';
 import { outflow, type Schedule } from './schedule.ts';
 
 export interface InvestResult {
@@ -7,7 +7,7 @@ export interface InvestResult {
   investInstead: Paise;
   /** Wealth on the same date if it is prepaid, and the freed-up EMIs are then invested. */
   prepayThenInvest: Paise;
-  /** Post-tax yearly return at which the two tie. */
+  /** Growth a year, after tax, at which the two tie. */
   breakEvenPct: number | null;
 }
 
@@ -20,7 +20,7 @@ export function prepayOrInvest(
   plan: Schedule,
   annualReturnPct: number,
 ): InvestResult {
-  const r = annualReturnPct / 1200;
+  const r = monthlyGrowth(annualReturnPct);
   const length = Math.max(baseline.months, plan.months);
   let investInstead = 0;
   let prepayThenInvest = 0;
@@ -35,6 +35,6 @@ export function prepayOrInvest(
   return {
     investInstead: Math.round(investInstead),
     prepayThenInvest: Math.round(prepayThenInvest),
-    breakEvenPct: monthly === null ? null : monthly * 1200,
+    breakEvenPct: monthly === null ? null : yearlyGrowthPct(monthly),
   };
 }

@@ -61,9 +61,13 @@ const UNITS: Record<string, number> = {
   crores: CRORE,
 };
 
-/** Reads what people type: "50,00,000", "₹50L", "50 lakh", "1.2cr". Null if it isn't a number. */
+/** Reads what people type: "50,00,000", "₹50L", "50 lakh", "1.2cr", "-3". Null if it isn't a number. */
 export function parseAmount(text: string): number | null {
-  const match = /^(\d+(?:\.\d*)?|\.\d+)([a-z]*)$/.exec(text.toLowerCase().replace(/[₹,\s%]/g, ''));
+  const plain = text
+    .toLowerCase()
+    .replace(/[₹,\s%]/g, '')
+    .replace('−', '-');
+  const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z]*)$/.exec(plain);
   if (!match) return null;
   const unit = UNITS[match[2] ?? ''];
   if (unit === undefined) return null;

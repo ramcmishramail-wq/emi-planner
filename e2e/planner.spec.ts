@@ -8,6 +8,7 @@ const TABS = [
   'Clear debts',
   'Under construction',
   'Afford a home',
+  'Rent or buy',
 ];
 const result = (page: Page) => page.getByRole('region', { name: 'Result' });
 
@@ -150,6 +151,30 @@ test('a target date can be turned into a prepayment', async ({ page }) => {
   await page.getByRole('button', { name: 'Add this to my plan' }).click();
   await expect(page.getByText('Your plan already does this')).toBeVisible();
   await expect(result(page)).toContainText('finish 10 years sooner');
+});
+
+test('past RBI rate changes can be replayed on a floating loan', async ({ page }) => {
+  const card = page.locator('section', { hasText: 'Replay past RBI rate changes' });
+  await expect(card).toContainText('Highest EMI₹55,220');
+  await card.getByLabel('What changes').selectOption('Tenure');
+  await expect(card).toContainText('A longer tenure is not enough here');
+  await card.getByLabel('What to replay').selectOption('2025: 4 cuts, down 1.25 points');
+  await expect(card).toContainText('sooner');
+  await expect(card).not.toContainText('Highest EMI');
+  await page.getByLabel('Rate type').selectOption('Fixed');
+  await expect(card).toBeHidden();
+});
+
+test('buying wins only if prices rise fast enough', async ({ page }) => {
+  await page.getByRole('tab', { name: 'Rent or buy' }).click();
+  await expect(result(page)).toContainText('Renting leaves you ahead by₹15.22 lakh');
+  const growth = page.getByLabel('Home prices rise a year by');
+  await growth.fill('10');
+  await expect(result(page)).toContainText('Buying leaves you ahead by');
+  await growth.fill('-2');
+  await expect(result(page)).toContainText('Renting leaves you ahead by');
+  await page.getByLabel('Your down payment').fill('5 lakh');
+  await expect(result(page)).toContainText('you need ₹16 lakh as down payment');
 });
 
 test('debts that can never be cleared are called out', async ({ page }) => {

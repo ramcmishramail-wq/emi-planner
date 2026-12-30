@@ -62,6 +62,21 @@ export interface PlannerState {
     savings: number;
     dutyPct: number;
   };
+  rentBuy: {
+    price: number;
+    downPayment: number;
+    dutyPct: number;
+    ratePct: number;
+    months: number;
+    upkeep: number;
+    rent: number;
+    years: number;
+    priceGrowthPct: number;
+    costGrowthPct: number;
+    returnPct: number;
+    sellingPct: number;
+    gainsTaxPct: number;
+  };
 }
 
 export interface OwnerState {
@@ -111,6 +126,8 @@ export const LIMITS = {
   stepUpPct: { min: 0, max: 50 },
   dutyPct: { min: 0, max: 20 },
   returnPct: { min: 0, max: 40 },
+  growthPct: { min: -20, max: 40 },
+  years: { min: 1, max: 40 },
 } as const;
 
 export const MAX_LIST = 12;
@@ -185,6 +202,21 @@ export function defaultState(today: Date): PlannerState {
       savings: 20_00_000,
       dutyPct: 7,
     },
+    rentBuy: {
+      price: 80_00_000,
+      downPayment: 20_00_000,
+      dutyPct: 7,
+      ratePct: 8.5,
+      months: 240,
+      upkeep: 4_000,
+      rent: 25_000,
+      years: 10,
+      priceGrowthPct: 5,
+      costGrowthPct: 5,
+      returnPct: 7,
+      sellingPct: 2,
+      gainsTaxPct: 13,
+    },
   };
 }
 
@@ -220,6 +252,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
   const build = bag(s.build);
   const transfer = bag(s.transfer);
   const afford = bag(s.afford);
+  const home = bag(s.rentBuy);
   const d = defaults;
   const firstEmi = month(loan.firstEmi, d.loan.firstEmi);
   const offers = list(compare.offers, MAX_OFFERS)?.map((o, i) => ({
@@ -315,6 +348,21 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
       months: int(afford.months, LIMITS.months, d.afford.months),
       savings: num(afford.savings, LIMITS.money, d.afford.savings),
       dutyPct: num(afford.dutyPct, LIMITS.dutyPct, d.afford.dutyPct),
+    },
+    rentBuy: {
+      price: num(home.price, LIMITS.amount, d.rentBuy.price),
+      downPayment: num(home.downPayment, LIMITS.money, d.rentBuy.downPayment),
+      dutyPct: num(home.dutyPct, LIMITS.dutyPct, d.rentBuy.dutyPct),
+      ratePct: num(home.ratePct, LIMITS.rate, d.rentBuy.ratePct),
+      months: int(home.months, LIMITS.months, d.rentBuy.months),
+      upkeep: num(home.upkeep, LIMITS.money, d.rentBuy.upkeep),
+      rent: num(home.rent, LIMITS.money, d.rentBuy.rent),
+      years: int(home.years, LIMITS.years, d.rentBuy.years),
+      priceGrowthPct: num(home.priceGrowthPct, LIMITS.growthPct, d.rentBuy.priceGrowthPct),
+      costGrowthPct: num(home.costGrowthPct, LIMITS.growthPct, d.rentBuy.costGrowthPct),
+      returnPct: num(home.returnPct, LIMITS.returnPct, d.rentBuy.returnPct),
+      sellingPct: num(home.sellingPct, LIMITS.dutyPct, d.rentBuy.sellingPct),
+      gainsTaxPct: num(home.gainsTaxPct, LIMITS.pct, d.rentBuy.gainsTaxPct),
     },
   };
 }

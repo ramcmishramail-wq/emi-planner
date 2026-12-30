@@ -8,6 +8,7 @@ import {
   rateShocks,
   replayRepo,
   repoMoves,
+  yearlyGrowthPct,
   type Loan,
   type Paise,
   type PlanOptions,
@@ -181,15 +182,15 @@ export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions 
   );
 }
 
-export function InvestCard(props: TabProps & { baseline: Schedule; plan: Schedule }) {
-  const { state, update, baseline, plan } = props;
+export function InvestCard(props: TabProps & { loan: Loan; baseline: Schedule; plan: Schedule }) {
+  const { state, update, loan, baseline, plan } = props;
   const result = prepayOrInvest(baseline, plan, state.returnPct);
   const gap = result.prepayThenInvest - result.investInstead;
   return (
     <section className="card">
       <h2>Prepay or invest?</h2>
       <NumberField
-        label="Return you expect a year, after tax"
+        label="Growth you expect a year, after tax"
         kind="percent"
         value={state.returnPct}
         {...LIMITS.returnPct}
@@ -208,11 +209,13 @@ export function InvestCard(props: TabProps & { baseline: Schedule; plan: Schedul
           : `${gap > 0 ? 'Prepaying' : 'Investing'} leaves you ${inrShort(Math.abs(gap))} better off`}{' '}
         when the original loan would have closed.
         {result.breakEvenPct !== null &&
-          ` Investing wins only if it earns more than ${pct(result.breakEvenPct)} a year after tax.`}
+          ` Investing wins only if it grows by more than ${pct(result.breakEvenPct)} a year after tax.`}
       </p>
       <p className="note">
-        The saving from prepaying is certain. Market returns are not. This leaves out any home loan
-        tax deduction you would lose.
+        A loan charges interest every month, so {pct(loan.annualRatePct)} on it costs as much as{' '}
+        {pct(yearlyGrowthPct(loan.annualRatePct / 1200))} growth a year. The saving from prepaying
+        is certain. Market returns are not. This leaves out any home loan tax deduction you would
+        lose.
       </p>
     </section>
   );

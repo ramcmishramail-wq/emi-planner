@@ -31,9 +31,11 @@ describe('amounts', () => {
     ['75k', 75_000],
     ['8.5%', 8.5],
     ['.5', 0.5],
+    ['-3', -3],
+    ['−2.5%', -2.5],
   ])('reads %s', (text, value) => expect(parseAmount(text)).toBe(value));
 
-  it.each(['', 'abc', '5 dollars', '-5', '1.2.3', 'constructor'])('refuses %j', (text) =>
+  it.each(['', '-', 'abc', '5 dollars', '5-', '1.2.3', 'constructor'])('refuses %j', (text) =>
     expect(parseAmount(text)).toBeNull(),
   );
 

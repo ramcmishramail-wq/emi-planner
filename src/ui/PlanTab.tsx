@@ -360,7 +360,9 @@ export function PlanTab({ state, update }: TabProps) {
         {!state.loan.fixedRate && (
           <ReplayCard state={state} update={update} loan={loan} options={options} />
         )}
-        {extra && <InvestCard state={state} update={update} baseline={baseline} plan={plan} />}
+        {extra && (
+          <InvestCard state={state} update={update} loan={loan} baseline={baseline} plan={plan} />
+        )}
         <TaxCard state={state} update={update} rows={plan.rows} completed={null} />
 
         <section className="card">

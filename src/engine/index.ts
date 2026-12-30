@@ -9,6 +9,7 @@ export * from './invest.ts';
 export * from './irr.ts';
 export * from './money.ts';
 export * from './offers.ts';
+export * from './rentbuy.ts';
 export * from './repo.ts';
 export * from './schedule.ts';
 export * from './shock.ts';

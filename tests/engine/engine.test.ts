@@ -11,17 +11,19 @@ import {
   financialYearLabel,
   flatToReducingPct,
   isMonth,
+  monthlyGrowth,
   monthlyInterest,
   monthlyIrr,
-  percentOf,
   monthsBetween,
   monthsFor,
+  percentOf,
   prepayOrInvest,
   principalFor,
   rateShocks,
   rawEmi,
   scheduleToCsv,
   toPaise,
+  yearlyGrowthPct,
   type Loan,
   type PlanOptions,
 } from '../../src/engine/index.ts';
@@ -284,17 +286,23 @@ describe('prepay or invest', () => {
     prepayments: [{ amount: 5 * LAKH, month: 12, everyMonths: 0, adjust: 'tenure' }],
   });
 
-  it('breaks even at the loan rate', () => {
-    expect(prepayOrInvest(baseline, plan, 8).breakEvenPct).toBeCloseTo(8.5, 1);
+  it('breaks even at the yearly growth that a loan charged monthly at 8.5% costs', () => {
+    expect(yearlyGrowthPct(8.5 / 1200)).toBeCloseTo(8.84, 2);
+    expect(prepayOrInvest(baseline, plan, 8).breakEvenPct).toBeCloseTo(8.84, 1);
   });
 
-  it('breaks even at the loan rate on a 30-year loan too', () => {
+  it('grows money by the stated rate over a year', () => {
+    expect((1 + monthlyGrowth(7)) ** 12).toBeCloseTo(1.07, 12);
+    expect(yearlyGrowthPct(monthlyGrowth(7))).toBeCloseTo(7, 10);
+  });
+
+  it('breaks even at the same rate on a 30-year loan', () => {
     const long = { ...home, months: 360 };
     const extra: PlanOptions = {
       prepayments: [{ amount: 5 * LAKH, month: 12, everyMonths: 0, adjust: 'emi' }],
     };
     const result = prepayOrInvest(buildSchedule(long), buildSchedule(long, extra), 8);
-    expect(result.breakEvenPct).toBeCloseTo(8.5, 1);
+    expect(result.breakEvenPct).toBeCloseTo(8.84, 1);
   });
 
   it('favours whichever side of that rate the return falls on', () => {

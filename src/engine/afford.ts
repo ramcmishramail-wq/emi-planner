@@ -1,5 +1,5 @@
 import { principalFor } from './emi.ts';
-import type { Paise } from './money.ts';
+import { percentOf, type Paise } from './money.ts';
 
 export interface LtvSlab {
   /** Largest loan in the slab. */
@@ -15,6 +15,10 @@ export const HOME_LOAN_LTV: readonly LtvSlab[] = [
   { upTo: 75 * LAKH, maxLtvPct: 80 },
   { upTo: Infinity, maxLtvPct: 75 },
 ];
+
+/** Largest home loan a bank may give on a property of this value. */
+export const maxHomeLoan = (price: Paise): Paise =>
+  Math.max(...HOME_LOAN_LTV.map((slab) => Math.min(slab.upTo, percentOf(price, slab.maxLtvPct))));
 
 export interface AffordInput {
   monthlyIncome: Paise;

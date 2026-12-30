@@ -6,6 +6,7 @@ import { CompareTab } from './CompareTab.tsx';
 import { ConstructionTab } from './ConstructionTab.tsx';
 import { DebtsTab } from './DebtsTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
+import { RentBuyTab } from './RentBuyTab.tsx';
 import { TransferTab } from './TransferTab.tsx';
 
 export interface TabProps {
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'debts', name: 'Clear debts', view: DebtsTab },
   { id: 'build', name: 'Under construction', view: ConstructionTab },
   { id: 'afford', name: 'Afford a home', view: AffordTab },
+  { id: 'rent', name: 'Rent or buy', view: RentBuyTab },
 ] as const;
 
 export function App() {

@@ -134,6 +134,19 @@ def apr(received, payments):
     return low * 1200
 
 
+def repay(principal, rate, months):
+    """Payments and closing balances of a plain loan."""
+    emi = instalment(principal, rate, months)
+    balance, payments, balances = principal, [], []
+    while balance > 0:
+        due = balance + paise(balance * monthly(rate))
+        pay = due if len(payments) == months - 1 else min(emi, due)
+        balance = due - pay
+        payments.append(pay)
+        balances.append(balance)
+    return payments, balances
+
+
 def offer(case):
     principal, months, rate = case["principal"], case["months"], case["rate"]
     fees = paise(principal * exact(case["feePct"]) / 100 * exact(1.18)) + case["feeFlat"]
@@ -142,12 +155,7 @@ def offer(case):
         payments = [emi] * months
     else:
         emi = instalment(principal, rate, months)
-        balance, payments = principal, []
-        while balance > 0:
-            due = balance + paise(balance * monthly(rate))
-            pay = due if len(payments) == months - 1 else min(emi, due)
-            payments.append(pay)
-            balance = due - pay
+        payments, _ = repay(principal, rate, months)
     return {
         "emi": emi,
         "fees": fees,
@@ -218,11 +226,43 @@ def construction(case):
     return {"months": month, "interest": interest_total, "before": before}
 
 
+def rent_or_buy(case):
+    """Both sides at the end, as the future value of everything each of them put aside."""
+
+    def grown(key, years):
+        return (1 + Decimal(str(case[key])) / 100) ** years
+
+    def share(key):
+        return Decimal(str(case[key])) / 100
+
+    price, years, end = case["price"], case["years"], case["years"] * 12
+    loan = max(0, price - case["down"])
+    payments, balances = repay(loan, case["rate"], case["months"]) if loan else ([], [])
+    duty = price * share("duty")
+    renter = (price - loan + duty) * grown("return", years)
+    buyer = Decimal(0)
+    for month in range(1, end + 1):
+        costs = (case["rent"] - case["upkeep"]) * grown("costGrowth", (month - 1) // 12)
+        gap = (payments[month - 1] if month <= len(payments) else 0) - costs
+        gap *= grown("return", Decimal(end - month) / 12)
+        if gap > 0:
+            renter += gap
+        else:
+            buyer -= gap
+    received = price * grown("priceGrowth", years) * (1 - share("selling"))
+    tax = max(Decimal(0), received - price - duty) * share("gainsTax")
+    owed = balances[end - 1] if end <= len(balances) else 0
+    return {
+        "buy": paise(Fraction(received - tax - owed + buyer)),
+        "rent": paise(Fraction(renter)),
+    }
+
+
 def cases():
     rng = random.Random(20261230)
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
     how = lambda: rng.choice(["tenure", "emi"])
-    out = {"schedules": [], "offers": [], "debts": [], "constructions": []}
+    out = {"schedules": [], "offers": [], "debts": [], "constructions": [], "homes": []}
     for n in range(60):
         case = {
             "principal": rng.randrange(50_000, 2_00_00_000) * 100,
@@ -289,6 +329,24 @@ def cases():
             "mode": rng.choice(["interest", "full"]),
         }
         out["constructions"].append({"input": case, "expect": construction(case)})
+    for n in range(30):
+        price = rng.randrange(20_00_000, 5_00_00_000) * 100
+        case = {
+            "price": price,
+            "down": price * rng.choice([10, 20, 25, 50, 100]) // 100,
+            "duty": rates(3, 12),
+            "rate": rates(6, 12),
+            "months": rng.randrange(60, 361),
+            "upkeep": rng.randrange(0, 20_000) * 100,
+            "rent": rng.randrange(5_000, 1_50_000) * 100,
+            "costGrowth": rates(0, 10),
+            "priceGrowth": rates(0, 12),
+            "selling": rates(0, 4),
+            "gainsTax": rng.choice([0, 13, 20.8]),
+            "return": rates(0, 14),
+            "years": rng.randrange(1, 36),
+        }
+        out["homes"].append({"input": case, "expect": rent_or_buy(case)})
     return out
 
 

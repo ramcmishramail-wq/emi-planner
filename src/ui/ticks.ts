@@ -40,6 +40,10 @@ export function elapsedTicks(count: number, most: number): Tick[] {
   });
 }
 
+/** Labels for a chart whose point `i` is `i` years from now. */
+export const wholeYearTicks = (count: number, most: number): Tick[] =>
+  every(pickStep(YEAR_STEPS, count, most), 0, count, (i) => (i === 0 ? '0' : `${i} yr`));
+
 /** Labels for a chart whose point `i` is the financial year `startYear + i`. */
 export const yearTicks = (startYear: number, count: number, most: number): Tick[] =>
   every(pickStep(YEAR_STEPS, count, most), 0, count, (i) => financialYearLabel(startYear + i));

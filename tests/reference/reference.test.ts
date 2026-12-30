@@ -4,6 +4,7 @@ import {
   constructionLoan,
   evaluateOffer,
   planDebts,
+  rentOrBuy,
   type Adjust,
   type ConstructionMode,
   type DebtOrder,
@@ -96,5 +97,27 @@ describe('the engine agrees with a separate implementation', () => {
       interest: plan.totalInterest,
       before: plan.paidBeforePossession,
     }).toEqual(want);
+  });
+
+  it.each(reference.homes.map((c, i) => [i, c] as const))('home %i', (_, c) => {
+    const { input, expect: want } = c;
+    const end = rentOrBuy({
+      price: input.price,
+      downPayment: input.down,
+      dutyPct: input.duty,
+      ratePct: input.rate,
+      months: input.months,
+      upkeep: input.upkeep,
+      rent: input.rent,
+      costGrowthPct: input.costGrowth,
+      priceGrowthPct: input.priceGrowth,
+      sellingPct: input.selling,
+      gainsTaxPct: input.gainsTax,
+      returnPct: input.return,
+      years: input.years,
+    }).at(-1);
+    // Growth uses ordinary decimals, so the last paisa may round the other way.
+    expect(Math.abs((end?.buy ?? NaN) - want.buy)).toBeLessThanOrEqual(1);
+    expect(Math.abs((end?.rent ?? NaN) - want.rent)).toBeLessThanOrEqual(1);
   });
 });
