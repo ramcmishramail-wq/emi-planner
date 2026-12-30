@@ -14,6 +14,7 @@ from calendar import isleap, monthrange
 from datetime import date, timedelta
 from decimal import Decimal, getcontext
 from fractions import Fraction
+from itertools import chain
 from math import ceil, floor
 from pathlib import Path
 
@@ -138,9 +139,13 @@ def growth(pct, years):
     return (1 + Decimal(str(pct)) / 100) ** years
 
 
-def prepay_or_invest(case):
-    """What each side has on the last day, as the future value of every rupee it put aside."""
-    plan = schedule(case)["paid"]
+def schedule_and_choice(case):
+    """The schedule, and what prepaying or investing leaves you with on its last day.
+
+    Each side has the future value of every rupee it put aside.
+    """
+    out = schedule(case)
+    plan = out.pop("paid")
     usual = schedule({**case, "extras": [], "stepUp": 0})["paid"]
     end = max(len(plan), len(usual))
     invest = prepay = Decimal(0)
@@ -152,19 +157,28 @@ def prepay_or_invest(case):
             invest += later
         else:
             prepay -= later
-    return {"invest": paise(Fraction(invest)), "prepay": paise(Fraction(prepay))}
+    return {**out, "invest": paise(Fraction(invest)), "prepay": paise(Fraction(prepay))}
 
 
 def apr(received, payments):
-    """Yearly rate at which the payments are worth what was received, by bisection."""
-    low, high = Decimal("-0.5"), Decimal(10)
-    for _ in range(120):
-        middle = (low + high) / 2
+    """Yearly rate at which the payments are worth what was received, by bisection.
+
+    None if that takes more than 1,000% a month, or if nothing is received.
+    """
+
+    def worth(rate):
         value = Decimal(0)
         for p in reversed(payments):
-            value = (value + p) / (1 + middle)
-        low, high = (middle, high) if value > received else (low, middle)
-    return low * 1200
+            value = (value + p) / (1 + rate)
+        return value
+
+    low, high = Decimal("-0.5"), Decimal(10)
+    if received <= 0 or worth(high) >= received:
+        return None
+    for _ in range(120):
+        middle = (low + high) / 2
+        low, high = (middle, high) if worth(middle) > received else (low, middle)
+    return float(low * 1200)
 
 
 def repay(principal, rate, months):
@@ -182,7 +196,8 @@ def repay(principal, rate, months):
 
 def offer(case):
     principal, months, rate = case["principal"], case["months"], case["rate"]
-    fees = paise(principal * exact(case["feePct"]) / 100 * exact(1.18)) + case["feeFlat"]
+    fee = paise(principal * exact(case["feePct"]) / 100)
+    fees = fee + paise(fee * exact(0.18)) + case["feeFlat"]
     if case["basis"] == "flat":
         emi = rupee_up((principal + principal * monthly(rate) * months) / months)
         payments = [emi] * months
@@ -193,7 +208,7 @@ def offer(case):
         "emi": emi,
         "fees": fees,
         "interest": sum(payments) - principal,
-        "apr": float(apr(principal - fees, payments)),
+        "apr": apr(principal - fees, payments),
     }
 
 
@@ -218,12 +233,14 @@ def card_emi(case):
         "gst": taxes,
         "discount": price - lent,
         "extra": sum(paid) - case["cash"],
-        "apr": float(apr(case["cash"], paid)),
+        "apr": apr(case["cash"], paid),
     }
 
 
 def debts(case):
     owed = [d["balance"] for d in case["debts"]]
+    if not any(owed):
+        return {"months": 0, "interest": 0, "closed": owed}
     budget = sum(d["payment"] for d in case["debts"]) + case["extra"]
     closed = [0] * len(owed)
     interest_total = 0
@@ -246,7 +263,7 @@ def debts(case):
             owed[first] -= pay
             spare -= pay
         for i, x in enumerate(owed):
-            if x == 0 and closed[i] == 0:
+            if x == 0 and closed[i] == 0 and case["debts"][i]["balance"] > 0:
                 closed[i] = month
         if not any(owed):
             return {"months": month, "interest": interest_total, "closed": closed}
@@ -259,7 +276,7 @@ def construction(case):
     released = {}
     remaining = total
     for stage in sorted(case["stages"], key=lambda s: s["month"]):
-        part = min(remaining, paise(Fraction(total * stage["share"], 100)))
+        part = min(remaining, paise(total * exact(stage["share"]) / 100))
         when = min(stage["month"], ready)
         released[when] = released.get(when, 0) + part
         remaining -= part
@@ -324,7 +341,8 @@ def transfer(case):
         total += (old[month] if month < len(old) else 0) - (new[month] if month < len(new) else 0)
         running.append(total)
     ahead = [m for m in range(len(running)) if min(running[m:]) >= 0]
-    return {"net": total, "ahead": ahead[0] if ahead else None}
+    # A switch that changes nothing never gets ahead.
+    return {"net": total, "ahead": ahead[0] if ahead and any(running) else None}
 
 
 def afford(case):
@@ -372,7 +390,7 @@ def tax(case):
 
     saved = dict.fromkeys(years, 0)
     for owner in case["owners"]:
-        part = Fraction(owner["share"], 100)
+        part = exact(owner["share"]) / 100
         old = owner["regime"] == "old"
         carried = {}  # year of the loss: what is left of it
         for year in years:
@@ -463,7 +481,12 @@ def bank_account(case, rng):
     return entries
 
 
-def check_interest(case, entries):
+def check_interest(case):
+    """What was charged beyond the agreed rates, read back from the text of the statement."""
+    entries = []
+    for line in case["text"]:
+        day, kind, amount, balance = line.split()
+        entries.append((date.fromisoformat(day), kind, *(int(exact(x) * 100) for x in (amount, balance))))
     over = under = total = 0
     start = None
     for i, (day, kind, amount, _) in enumerate(entries):
@@ -506,14 +529,12 @@ def check_interest(case, entries):
     return {"over": over, "under": under, "total": total}
 
 
-def cases():
-    rng = random.Random(20261230)
+def everyday(rng):
+    """Loans like the ones most people have, drawn at random."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
     how = lambda: rng.choice(["tenure", "emi"])
-    out = {"schedules": [], "offers": [], "debts": [], "constructions": [], "homes": []}
-    out |= {"transfers": [], "budgets": [], "taxes": [], "cards": []}
-    for n in range(60):
-        case = {
+    for _ in range(60):
+        yield "schedules", {
             "principal": rng.randrange(50_000, 2_00_00_000) * 100,
             "rate": rates(6, 18),
             "months": rng.randrange(12, 361),
@@ -542,11 +563,8 @@ def cases():
             "return": rates(0, 14),
             "raise": rng.choice([None, None, None, 1.02, 1.15, 1.4]),
         }
-        expect = {**schedule(case), **prepay_or_invest(case)}
-        del expect["paid"]
-        out["schedules"].append({"input": case, "expect": expect})
-    for n in range(30):
-        case = {
+    for _ in range(30):
+        yield "offers", {
             "principal": rng.randrange(20_000, 1_00_00_000) * 100,
             "rate": rates(5, 30),
             "months": rng.choice([1, 6, 12, 36, 60, 84, 180, 240, 360, 480]),
@@ -554,9 +572,8 @@ def cases():
             "feePct": rng.choice([0, 0.5, 1, 2.5]),
             "feeFlat": rng.randrange(0, 5_000) * 100,
         }
-        out["offers"].append({"input": case, "expect": offer(case)})
-    for n in range(30):
-        case = {
+    for _ in range(30):
+        yield "debts", {
             "debts": [
                 {
                     "balance": rng.randrange(5_000, 10_00_000) * 100,
@@ -568,9 +585,8 @@ def cases():
             "extra": rng.randrange(0, 20_000) * 100,
             "order": rng.choice(["rate", "balance"]),
         }
-        out["debts"].append({"input": case, "expect": debts(case)})
-    for n in range(20):
-        case = {
+    for _ in range(20):
+        yield "constructions", {
             "principal": rng.randrange(5_00_000, 2_00_00_000) * 100,
             "rate": rates(7, 12),
             "months": rng.randrange(60, 361),
@@ -581,10 +597,9 @@ def cases():
             ],
             "mode": rng.choice(["interest", "full"]),
         }
-        out["constructions"].append({"input": case, "expect": construction(case)})
-    for n in range(30):
+    for _ in range(30):
         price = rng.randrange(20_00_000, 5_00_00_000) * 100
-        case = {
+        yield "homes", {
             "price": price,
             "down": price * rng.choice([10, 20, 25, 50, 100]) // 100,
             "duty": rates(3, 12),
@@ -599,9 +614,8 @@ def cases():
             "return": rates(0, 14),
             "years": rng.randrange(1, 36),
         }
-        out["homes"].append({"input": case, "expect": rent_or_buy(case)})
-    for n in range(20):
-        case = {
+    for _ in range(20):
+        yield "transfers", {
             "owed": rng.randrange(1_00_000, 1_00_00_000) * 100,
             "oldRate": rates(8, 14),
             "oldMonths": rng.randrange(12, 300),
@@ -609,9 +623,8 @@ def cases():
             "newMonths": rng.randrange(12, 361),
             "cost": rng.randrange(0, 1_00_000) * 100,
         }
-        out["transfers"].append({"input": case, "expect": transfer(case)})
-    for n in range(40):
-        case = {
+    for _ in range(40):
+        yield "budgets", {
             "income": rng.randrange(20_000, 8_00_000) * 100,
             "otherEmis": rng.choice([0, 0, rng.randrange(0, 60_000) * 100]),
             "share": rng.choice([40, 45, 50, 60]),
@@ -620,10 +633,9 @@ def cases():
             "savings": rng.randrange(1_00_000, 1_00_00_000) * 100,
             "duty": rates(0, 10),
         }
-        out["budgets"].append({"input": case, "expect": afford(case)})
-    for n in range(40):
+    for _ in range(40):
         shares = rng.choice([[100], [50, 50], [70, 30]])
-        case = {
+        yield "taxes", {
             "principal": rng.randrange(10_00_000, 2_00_00_000) * 100,
             "rate": rates(6, 12),
             "months": rng.randrange(24, 301),
@@ -641,49 +653,326 @@ def cases():
                 for share in shares
             ],
         }
-        out["taxes"].append({"input": case, "expect": tax(case)})
-    for n in range(30):
+    for _ in range(30):
         price = rng.randrange(3_000, 2_00_000) * 100
-        case = {
+        yield "cards", {
             "price": price,
             "cash": price * rng.choice([100, 97, 95, 90]) // 100,
             "months": rng.choice([3, 6, 9, 12, 18, 24]),
             "rate": rates(11, 21),
             "fee": rng.choice([0, 99, 199, 699]) * 100,
         }
-        out["cards"].append({"input": case, "expect": card_emi(case)})
-    # Added last, so that the cases above stay as they were.
-    out["statements"] = []
     for n in range(30):
-        follows_repo = n % 2 == 0
-        count = rng.randrange(6, 30)
-        start = date(rng.randrange(2018, 2025), rng.randrange(1, 13), 1)
-        start = start.replace(day=monthrange(start.year, start.month)[1])
-        owed = rng.randrange(10_00_000, 1_50_00_000)
-        # The lender keeps to the agreed rate for some months, and gets it wrong for others.
-        right, wrong = rng.randrange(1, count), rng.choice([0, 0.25, 0.5, 1, -0.5])
-        case = {
-            "basis": rng.choice(["days", "days", "months"]),
-            "start": start.isoformat(),
-            "owed": owed * 100,
-            "emi": owed // rng.randrange(70, 110) * 100,
-            "payDay": rng.randrange(1, 28),
-            "margin": rng.randrange(40, 80) / 20 if follows_repo else None,
-            "reset": rng.choice([1, 3]),
-            "first": None if follows_repo else rates(7, 12),
-            "changes": [
-                {"from": months_later(start, m).strftime("%Y-%m"), "rate": rates(7, 12)}
-                for m in ([] if follows_repo else [count // 2])
-            ],
-            "errors": [0 if m < right else wrong for m in range(count)],
-        }
-        entries = bank_account(case, rng)
-        expect = check_interest(case, entries)
-        case["text"] = [
-            f"{day.isoformat()} {kind} {amount / 100:.2f} {balance / 100:.2f}"
-            for day, kind, amount, balance in entries
+        yield "statements", statement(rng, n)
+
+
+LAKH = 1_00_000_00
+CRORE = 100 * LAKH
+SMALLEST, LARGEST = 1_000_00, 100 * CRORE
+
+
+def unusual():
+    """The edges of what the planner accepts: free, tiny, huge, very short and very long loans."""
+    loans = [
+        (SMALLEST, 0, 1),
+        (SMALLEST, 0, 3),
+        (SMALLEST, 60, 480),
+        (LARGEST, 0, 480),
+        (LARGEST, 60, 480),
+        (50 * LAKH, 8.5, 1),
+        (50 * LAKH, 8.5, 2),
+        (50 * LAKH, 8.5, 480),
+        (50 * LAKH, 0.05, 240),
+        (7 * LAKH, 24, 361),
+    ]
+    for principal, rate, months in loans:
+        last = max(1, months - 1)
+        plain = {"changes": [], "extras": [], "stepUp": 0, "charge": 0, "return": 7, "raise": None}
+        once = {"month": 1, "every": 0}
+        happens = [
+            {},
+            {"changes": [{"month": 1, "rate": 0, "adjust": "tenure"}]},
+            {"changes": [{"month": 2, "rate": 60, "adjust": "tenure"}]},
+            {"changes": [{"month": last, "rate": 60, "adjust": "both"}]},
+            {
+                "changes": [
+                    {"month": last, "rate": 0, "adjust": "emi"},
+                    {"month": last, "rate": 20, "adjust": "tenure"},
+                    {"month": months, "rate": 0, "adjust": "both"},
+                    {"month": months + 5, "rate": 9, "adjust": "emi"},
+                ]
+            },
+            {"extras": [{**once, "amount": principal * 2, "adjust": "emi"}], "charge": 10},
+            {"extras": [{**once, "amount": 100, "adjust": "tenure", "every": 1}], "return": 40},
+            {
+                "extras": [
+                    {"month": last, "every": 0, "amount": principal // 50, "adjust": "emi"},
+                    {"month": months, "every": 0, "amount": principal, "adjust": "tenure"},
+                    {"month": months + 1, "every": 12, "amount": principal, "adjust": "tenure"},
+                ]
+            },
+            {"stepUp": 50, "return": 0},
+            {"raise": 1.0001},
+            {"raise": 5, "stepUp": 50},
         ]
-        out["statements"].append({"input": case, "expect": expect})
+        for event in happens:
+            yield "schedules", {
+                "principal": principal,
+                "rate": rate,
+                "months": months,
+                **plain,
+                **event,
+            }
+
+    for principal, rate, months, percent, flat in [
+        (SMALLEST, 0, 1, 0, 0),
+        (SMALLEST, 0, 480, 0, 0),
+        (SMALLEST, 60, 480, 10, 0),
+        (LARGEST, 60, 1, 10, 0),
+        (LARGEST, 8.5, 480, 0.3333, 1),
+        (50 * LAKH, 8.5, 1, 1, 0),
+        (50 * LAKH, 8.5, 240, 0, 49 * LAKH),
+        (50 * LAKH, 8.5, 240, 0, 50 * LAKH),
+        (1 * LAKH, 12, 1, 0, 1 * LAKH - 100),
+    ]:
+        for basis in ["reducing", "flat"]:
+            yield "offers", {
+                "principal": principal,
+                "rate": rate,
+                "months": months,
+                "basis": basis,
+                "feePct": percent,
+                "feeFlat": flat,
+            }
+
+    def debt(balance, rate, payment):
+        return {"balance": balance * 100, "rate": rate, "payment": payment * 100}
+
+    for extra, owed in [
+        (0, []),
+        (0, [debt(0, 12, 1_000)]),
+        (0, [debt(1_00_000, 0, 1)]),
+        (0, [debt(1_00_000, 0, 200)]),
+        (0, [debt(1_00_000, 12, 1_000)]),
+        (0, [debt(1_00_000, 12, 1_001)]),
+        (0, [debt(1_00_000, 12, 1_100)]),
+        (5_000, [debt(1_00_000, 12, 0), debt(0, 40, 3_000), debt(50_000, 42, 0)]),
+        (100, [debt(80_000, 42, 2_000), debt(10_000, 0, 5_000), debt(3_00_000, 13, 4_000)]),
+        (1_00_00_000, [debt(5_00_000, 60, 0), debt(4_00_000, 60, 0)]),
+        (7_777, [debt(25_000, 18, 900) for _ in range(12)]),
+        (0, [debt(1_000 * i, 60 - 5 * i, 400) for i in range(12)]),
+    ]:
+        for order in ["rate", "balance"]:
+            yield "debts", {"debts": owed, "extra": extra * 100, "order": order}
+
+    for months, ready, stages in [
+        (240, 1, []),
+        (240, 1, [(1, 100)]),
+        (1, 1, [(1, 50)]),
+        (1, 120, [(1, 30), (60, 30)]),
+        (480, 120, []),
+        (480, 120, [(1, 0), (119, 100)]),
+        (240, 30, [(1, 70), (10, 70), (20, 70)]),
+        (240, 30, [(31, 20), (120, 80)]),
+        (12, 60, [(1, 5), (30, 5), (59, 5)]),
+        (240, 30, [(5, 33.33), (5, 33.33), (5, 33.34)]),
+    ]:
+        for mode in ["interest", "full"]:
+            for principal, rate in [(SMALLEST, 0), (50 * LAKH, 8.5), (LARGEST, 60)]:
+                yield "constructions", {
+                    "principal": principal,
+                    "rate": rate,
+                    "months": months,
+                    "possession": ready,
+                    "stages": [{"month": m, "share": share} for m, share in stages],
+                    "mode": mode,
+                }
+
+    home = {
+        "price": 80 * LAKH,
+        "down": 20 * LAKH,
+        "duty": 7,
+        "rate": 8.5,
+        "months": 240,
+        "upkeep": 4_000_00,
+        "rent": 25_000_00,
+        "costGrowth": 5,
+        "priceGrowth": 5,
+        "selling": 2,
+        "gainsTax": 13,
+        "return": 7,
+        "years": 10,
+    }
+    for change in [
+        {"years": 1},
+        {"years": 40},
+        {"years": 40, "months": 480},
+        {"months": 1},
+        {"months": 13, "years": 1},
+        {"down": 0},
+        {"down": 80 * LAKH},
+        {"rate": 0},
+        {"rate": 60, "return": 0},
+        {"rent": 0, "upkeep": 0},
+        {"rent": 5 * LAKH, "years": 30},
+        {"priceGrowth": -20, "costGrowth": -20, "years": 30},
+        {"priceGrowth": 40, "gainsTax": 100, "years": 15},
+        {"costGrowth": 40, "return": 40, "years": 15},
+        {"duty": 0, "selling": 0, "gainsTax": 0},
+        {"duty": 20, "selling": 20},
+        {"price": SMALLEST, "down": 0, "rent": 100, "upkeep": 0},
+        {"price": LARGEST, "down": LARGEST // 4, "rent": 10 * LAKH},
+    ]:
+        yield "homes", {**home, **change}
+
+    for old, new, cost in [
+        ((9, 180), (9, 180), 0),
+        ((9, 180), (9, 180), 1),
+        ((0, 1), (0, 1), 0),
+        ((9, 1), (0, 1), 500),
+        ((9, 1), (8, 480), 0),
+        ((60, 480), (0, 1), 1_00_000),
+        ((8, 120), (9, 60), 0),
+        ((9, 180), (8.5, 240), 25_000),
+        ((9, 180), (8.95, 180), 5_00_000),
+    ]:
+        yield "transfers", {
+            "owed": 40 * LAKH,
+            "oldRate": old[0],
+            "oldMonths": old[1],
+            "newRate": new[0],
+            "newMonths": new[1],
+            "cost": cost * 100,
+        }
+
+    for income, others, share, rate, months, savings, duty in [
+        (0, 0, 50, 8.5, 240, 0, 7),
+        (0, 0, 50, 8.5, 240, 20_00_000, 0),
+        (1_00_000, 50_000, 50, 8.5, 240, 20_00_000, 7),
+        (1_00_000, 90_000, 50, 8.5, 240, 20_00_000, 7),
+        (1_00_000, 0, 0, 8.5, 240, 20_00_000, 7),
+        (1_00_000, 0, 100, 0, 1, 20_00_000, 20),
+        (1_00_000, 0, 50, 8.5, 240, 0, 0),
+        (50_00_000, 0, 50, 8.5, 480, 3_33_333, 0),
+        (50_00_000, 0, 50, 8.5, 480, 7_50_000, 0),
+        (50_00_000, 0, 50, 8.5, 480, 18_75_000, 0),
+        (50_00_000, 0, 50, 8.5, 480, 25_00_000, 0),
+        (100_00_00_000, 0, 100, 0, 480, 100_00_00_000, 0),
+    ]:
+        yield "budgets", {
+            "income": income * 100,
+            "otherEmis": others * 100,
+            "share": share,
+            "rate": rate,
+            "months": months,
+            "savings": savings * 100,
+            "duty": duty,
+        }
+
+    old = {"share": 100, "regime": "old", "rate": 31.2, "other": 0}
+    new = {**old, "regime": "new"}
+    for change in [
+        {"months": 1},
+        {"months": 1, "start": 11, "rent": 10_000_00},
+        {"rate": 0},
+        {"months": 480, "rent": 20_000_00},
+        {"ready": 24, "months": 24},
+        {"ready": 200, "months": 24},
+        {"start": 0, "ready": 71},
+        {"start": 0, "ready": 72},
+        {"start": 11, "ready": 61},
+        {"start": 11, "ready": 60, "rent": 30_000_00},
+        {"rent": 0},
+        {"rent": 1_000_00, "municipal": 50_000_00},
+        {"rent": 1_00_000_00, "municipal": 0},
+        {"owners": [{**old, "share": 100}, {**old, "share": 0}]},
+        {"owners": [{**new, "share": 0}, {**old, "share": 100}], "rent": 15_000_00},
+        {"owners": [{**old, "other": 1_50_000_00}]},
+        {"owners": [{**old, "other": 9_00_000_00, "rate": 0}]},
+        {"owners": [{**old, "rate": 42.744, "share": 33.33}, {**new, "share": 66.67}]},
+        {"principal": SMALLEST},
+        {"principal": LARGEST, "rent": 1_00_000_00},
+    ]:
+        yield "taxes", {
+            "principal": 50 * LAKH,
+            "rate": 8.5,
+            "months": 240,
+            "start": 5,
+            "ready": None,
+            "rent": None,
+            "municipal": 5_000_00,
+            "owners": [old],
+            **change,
+        }
+
+    for price, cash, months, rate, fee in [
+        (1_000, 1_000, 1, 0, 0),
+        (1_000, 1_000, 60, 60, 0),
+        (1_000, 1_000, 7, 15, 199),
+        (60_000, 57_000, 1, 15, 199),
+        (60_000, 66_000, 6, 15, 199),
+        (60_000, 30_000, 6, 15, 199),
+        (99_999, 99_999, 60, 0, 0),
+        (100_00_00_000, 100_00_00_000, 60, 60, 100_00_00_000),
+    ]:
+        yield "cards", {
+            "price": price * 100,
+            "cash": cash * 100,
+            "months": months,
+            "rate": rate,
+            "fee": fee * 100,
+        }
+
+
+def statement(rng, n):
+    """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
+    rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
+    follows_repo = n % 2 == 0
+    count = rng.randrange(6, 30)
+    start = date(rng.randrange(2018, 2025), rng.randrange(1, 13), 1)
+    start = start.replace(day=monthrange(start.year, start.month)[1])
+    owed = rng.randrange(10_00_000, 1_50_00_000)
+    right, wrong = rng.randrange(1, count), rng.choice([0, 0.25, 0.5, 1, -0.5])
+    case = {
+        "basis": rng.choice(["days", "days", "months"]),
+        "start": start.isoformat(),
+        "owed": owed * 100,
+        "emi": owed // rng.randrange(70, 110) * 100,
+        "payDay": rng.randrange(1, 28),
+        "margin": rng.randrange(40, 80) / 20 if follows_repo else None,
+        "reset": rng.choice([1, 3]),
+        "first": None if follows_repo else rates(7, 12),
+        "changes": [
+            {"from": months_later(start, m).strftime("%Y-%m"), "rate": rates(7, 12)}
+            for m in ([] if follows_repo else [count // 2])
+        ],
+        "errors": [0 if m < right else wrong for m in range(count)],
+    }
+    case["text"] = [
+        f"{day.isoformat()} {kind} {amount / 100:.2f} {balance / 100:.2f}"
+        for day, kind, amount, balance in bank_account(case, rng)
+    ]
+    return case
+
+
+SOLVE = {
+    "schedules": schedule_and_choice,
+    "offers": offer,
+    "debts": debts,
+    "constructions": construction,
+    "homes": rent_or_buy,
+    "transfers": transfer,
+    "budgets": afford,
+    "taxes": tax,
+    "cards": card_emi,
+    "statements": check_interest,
+}
+
+
+def cases():
+    out = {name: [] for name in SOLVE}
+    for name, case in chain(everyday(random.Random(20261230)), unusual()):
+        out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out
 
 

@@ -32,7 +32,8 @@ export interface OfferResult {
 }
 
 export function evaluateOffer(principal: Paise, offer: Offer): OfferResult {
-  const fees = percentOf(principal, offer.feePct * (1 + offer.gstPct / 100)) + offer.feeFlat;
+  const processing = percentOf(principal, offer.feePct);
+  const fees = processing + percentOf(processing, offer.gstPct) + offer.feeFlat;
   let emi: Paise;
   let instalments: number[];
   if (offer.basis === 'flat') {

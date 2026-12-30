@@ -29,9 +29,16 @@ import {
 } from '../../src/engine/index.ts';
 import reference from './reference.json' with { type: 'json' };
 
-/** Some steps use ordinary decimals, so the last paisa may round the other way. */
+/**
+ * Some steps use ordinary decimals, so the last paisa may round the other way. They hold about 15
+ * digits, which is a few paise once an amount runs to thousands of crores.
+ */
 const near = (got: number | undefined, want: number | undefined): void =>
-  expect(Math.abs((got ?? NaN) - (want ?? NaN))).toBeLessThanOrEqual(1);
+  expect(Math.abs((got ?? NaN) - (want ?? NaN))).toBeLessThanOrEqual(
+    1 + Math.abs(want ?? 0) * 1e-14,
+  );
+const sameRate = (got: number | null, want: number | null): void =>
+  want === null ? expect(got).toBeNull() : expect(got).toBeCloseTo(want, 6);
 
 /** Every expected value comes from reference.py, a separate program that uses exact fractions. */
 describe('the engine agrees with a separate implementation', () => {
@@ -90,7 +97,7 @@ describe('the engine agrees with a separate implementation', () => {
       fees: want.fees,
       interest: want.interest,
     });
-    expect(o.aprPct).toBeCloseTo(want.apr, 6);
+    sameRate(o.aprPct, want.apr);
   });
 
   it.each(reference.debts.map((c, i) => [i, c] as const))('debts %i', (_, c) => {
@@ -189,7 +196,7 @@ describe('the engine agrees with a separate implementation', () => {
       discount: want.discount,
       extra: want.extra,
     });
-    expect(e.aprPct).toBeCloseTo(want.apr, 6);
+    sameRate(e.aprPct, want.apr);
   });
 
   it.each(reference.statements.map((c, i) => [i, c] as const))('statement %i', (_, c) => {

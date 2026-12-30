@@ -13,7 +13,7 @@ export type DebtOrder = 'rate' | 'balance';
 export interface DebtPlan {
   months: number;
   totalInterest: Paise;
-  /** Month in which each debt closes, in the order the debts were given. */
+  /** Month in which each debt closes, in the order the debts were given. 0 if nothing was owed. */
   closedIn: number[];
   /** Total owed after each month, starting with today. */
   owed: Paise[];
@@ -66,8 +66,8 @@ export function planDebts(
         left -= paid;
       }
     }
-    balance.forEach((b, i) => {
-      if (b === 0 && closedIn[i] === 0) closedIn[i] = month;
+    debts.forEach((debt, i) => {
+      if (debt.balance > 0 && balance[i] === 0 && closedIn[i] === 0) closedIn[i] = month;
     });
     owed.push(total());
   }

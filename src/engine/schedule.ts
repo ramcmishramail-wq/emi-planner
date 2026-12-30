@@ -41,8 +41,6 @@ export interface PlanOptions {
   annualStepUpPct?: number;
   /** Fee on each prepaid rupee, in percent, with any GST included. */
   prepaymentChargePct?: number;
-  /** Longest total tenure the lender allows when a rate rise stretches the loan. */
-  maxMonths?: number;
 }
 
 export interface Row {
@@ -78,7 +76,8 @@ export interface Schedule {
   totalPaid: Paise;
 }
 
-export const DEFAULT_MAX_MONTHS = 360;
+/** Longest tenure that a rate rise may stretch a loan to, unless it was agreed for longer. */
+export const longestTenure = (loan: Loan): number => Math.max(360, loan.months);
 
 const isDue = (p: Prepayment, month: number): boolean =>
   p.everyMonths === 0
@@ -103,7 +102,7 @@ export function buildSchedule(loan: Loan, options: PlanOptions = {}): Schedule {
   const prepayments = options.prepayments ?? [];
   const stepUp = options.annualStepUpPct ?? 0;
   const chargePct = options.prepaymentChargePct ?? 0;
-  const cap = Math.max(months, options.maxMonths ?? DEFAULT_MAX_MONTHS);
+  const cap = longestTenure(loan);
 
   let balance = principal;
   let rate = loan.annualRatePct;
