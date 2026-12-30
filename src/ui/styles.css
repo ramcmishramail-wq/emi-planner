@@ -547,6 +547,13 @@ th:first-child {
   td {
     padding-inline: 6px;
   }
+  .words th,
+  .words td {
+    padding-inline: 4px;
+  }
+  th:first-child {
+    padding-left: 0;
+  }
   th:last-child,
   td:last-child {
     padding-right: 0;

@@ -63,4 +63,10 @@ describe('values beside a chart', () => {
     expect(valueTicks(-3, 8)[0]).toBeLessThanOrEqual(-3);
     expect(valueTicks(0, 0)).toEqual([0]);
   });
+
+  it('leave no empty band for a value that is barely past the last one', () => {
+    expect(valueTicks(-1, 900)).toEqual([0, 250, 500, 750, 1000]);
+    expect(valueTicks(0, 1001)).toEqual([0, 500, 1000]);
+    expect(valueTicks(-8, 900)[0]).toBe(-250);
+  });
 });

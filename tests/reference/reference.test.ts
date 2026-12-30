@@ -18,15 +18,19 @@ import {
   goldPlan,
   goldValue,
   ifPriceFalls,
+  monthClear,
   monthsFor,
   mostOn,
   noCostEmi,
+  parkSavings,
   percentOf,
   planDebts,
   prepayOrInvest,
   readStatement,
   rentOrBuy,
   repoLinked,
+  reserveToPark,
+  shareToPark,
   taxByYear,
   waysToFirstEmi,
   type Adjust,
@@ -37,6 +41,7 @@ import {
   type Gold,
   type GoldTerms,
   type Loan,
+  type Parking,
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
@@ -223,6 +228,30 @@ describe('the engine agrees with a separate implementation', () => {
       add: Math.round(addGrams * 100),
     }).toEqual(exact);
     sameRate(aprPct(loan - input.fee - percentOf(input.fee, 18), payments), apr);
+  });
+
+  it.each(reference.parkings.map((c, i) => [i, c] as const))('parking %i', (_, c) => {
+    const { input, expect: want } = c;
+    const parking: Parking = {
+      principal: input.principal,
+      months: input.months,
+      annualRatePct: input.rate,
+      overdraftPct: input.overdraft,
+      savings: input.savings,
+      monthly: input.monthly,
+      returnPct: input.return,
+      reserve: input.reserve,
+    };
+    const { emi, overdraftEmi, ways } = parkSavings(parking, Math.max(input.after, input.months));
+    expect([emi, overdraftEmi]).toEqual(want.emis);
+    for (const way of ['bank', 'overdraft', 'prepay'] as const) {
+      const [owed, money] = want.ways[way];
+      expect(ways[way][input.after]?.owed).toBe(owed);
+      near(ways[way][input.after]?.money, money);
+      expect(monthClear(ways[way])).toBe(want.clear[way]);
+    }
+    sameRate(shareToPark(parking), want.share);
+    expect(reserveToPark(parking, input.after)).toBe(want.reserve);
   });
 
   it.each(reference.homes.map((c, i) => [i, c] as const))('home %i', (_, c) => {

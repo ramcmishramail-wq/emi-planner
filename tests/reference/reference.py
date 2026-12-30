@@ -10,12 +10,14 @@ change:
 import json
 import random
 import re
+from bisect import bisect_left
 from calendar import isleap, monthrange
 from datetime import date, timedelta
 from decimal import Decimal, getcontext
 from fractions import Fraction
 from itertools import accumulate, chain
 from math import ceil, floor
+from operator import mul
 from pathlib import Path
 
 getcontext().prec = 60
@@ -430,6 +432,86 @@ def gold(case):
         "payBack": max(0, loan - most(cheaper, months)),
         "add": ceil(missing / (pure * price) * 100),
         "apr": apr(loan - fees, paid),
+    }
+
+
+def parking(case):
+    """Three households with the same loan and savings, some time later.
+
+    The savings stay in the bank, are parked in an overdraft loan, or prepay an ordinary loan. The
+    overdraft is followed as its bank writes it down: the loan as usual, and the money inside it,
+    which is credited with the interest that it saves. Money in a bank is the future value of
+    everything put there.
+    """
+    principal, months, savings = case["principal"], case["months"], case["savings"]
+    low, high, after = case["rate"], case["overdraft"], case["after"]
+    end = max(after, months)
+    emi, overdraft_emi = instalment(principal, low, months), instalment(principal, high, months)
+    budget = max(emi, overdraft_emi) + case["monthly"]
+    factor = growth(case["return"], Decimal(1) / 12)
+    powers = list(accumulate([factor] * end, mul, initial=Decimal(1)))
+
+    def to_the_end(values):
+        return values + [0] * (end + 1 - len(values))
+
+    def follow(first, rate, emi):
+        """What is owed after each month, and what goes to the bank, if `first` is paid at once."""
+        payments, owed = repay(principal - first, rate, months, emi)
+        payments = to_the_end([0, *payments])
+        banked = [savings - first, *(budget - paid for paid in payments[1:])]
+        return to_the_end([principal - first, *owed]), banked
+
+    def in_bank(banked, month):
+        return paise(Fraction(sum(x * powers[month - n] for n, x in enumerate(banked[: month + 1]))))
+
+    def prepaid(reserve):
+        return follow(max(0, min(principal, savings - reserve)), low, budget)
+
+    def parked():
+        payments, owed = repay(principal, high, months)
+        payments, owed = to_the_end([0, *payments]), to_the_end([principal, *owed])
+        inside, banked = [min(savings, principal)], [max(0, savings - principal)]
+        for month in range(1, end + 1):
+            before = owed[month - 1]
+            saved = paise(before * monthly(high)) - paise((before - inside[-1]) * monthly(high))
+            total = inside[-1] + saved + budget - payments[month]
+            # Money beyond what is owed would save nothing.
+            inside.append(min(total, owed[month]))
+            banked.append(total - inside[-1])
+        return owed, inside, banked
+
+    owed, inside, banked = parked()
+    plain = {"bank": follow(0, low, emi), "prepay": prepaid(case["reserve"])}
+    standing = {
+        way: lambda month, path=path: [path[0][month], in_bank(path[1], month)]
+        for way, path in plain.items()
+    }
+    standing["overdraft"] = lambda month: [owed[month], inside[month] + in_bank(banked, month)]
+
+    def left(way, month):
+        owes, has = standing[way](month)
+        return has - owes
+
+    def parking_wins(rupees):
+        owes, spare = prepaid(rupees * 100)
+        return left("overdraft", after) >= in_bank(spare, after) - owes[after]
+
+    all_of_it = ceil(Fraction(savings, 100))
+    reserve = None
+    if parking_wins(all_of_it):
+        reserve = bisect_left(range(all_of_it), True, key=parking_wins) * 100
+    # Everything owed costs `extra` more, and what is parked saves `gain`.
+    extra = Decimal(str(high)) - Decimal(str(low))
+    gain = Decimal(str(high)) - 1200 * (factor - 1)
+    return {
+        "emis": [emi, overdraft_emi],
+        "ways": {way: standing[way](after) for way in standing},
+        "clear": {
+            way: bisect_left(range(months + 1), True, key=lambda month: left(way, month) >= 0)
+            for way in standing
+        },
+        "share": None if gain <= 0 or extra > gain else max(0.0, float(extra / gain)),
+        "reserve": reserve,
     }
 
 
@@ -1372,6 +1454,71 @@ def gold_loans(rng):
         yield "golds", {**usual, **change}
 
 
+def parked_savings(rng):
+    """Savings beside a home loan: 50 random, 30 unusual."""
+    for _ in range(50):
+        principal = rng.randrange(10_00_000, 3_00_00_000)
+        savings = rng.choice([0, 0.05, 0.1, 0.2, 0.4, 1.1]) * rng.uniform(0.5, 1) * principal
+        rate = rng.randrange(7 * 20, 11 * 20) / 20
+        months = rng.randrange(12, 361)
+        yield "parkings", {
+            "principal": principal * 100,
+            "months": months,
+            "rate": rate,
+            "overdraft": round(rate + rng.choice([0, 0.2, 0.25, 0.4, 0.5, 0.75]), 2),
+            "savings": round(savings) * 100,
+            "monthly": rng.choice([0, rng.randrange(1_000, 50_000) * 100]),
+            "return": rng.randrange(2 * 20, 8 * 20) / 20,
+            "reserve": round(savings * rng.choice([0, 0, 0.3, 0.6, 1])) * 100,
+            "after": rng.randrange(1, months + 25),
+        }
+    usual = {
+        "principal": 50 * LAKH,
+        "months": 240,
+        "rate": 8,
+        "overdraft": 8.5,
+        "savings": 5 * LAKH,
+        "monthly": 10_000_00,
+        "return": 4.5,
+        "reserve": 2 * LAKH,
+        "after": 120,
+    }
+    nothing = {"savings": 0, "monthly": 0, "reserve": 0}
+    for change in [
+        {},
+        {"reserve": 0},
+        {"reserve": 5 * LAKH},
+        {"reserve": 9 * LAKH},
+        nothing,
+        {**nothing, "overdraft": 8},
+        {**nothing, "rate": 0, "overdraft": 0, "return": 0},
+        {"monthly": 0},
+        {"savings": 0},
+        {"savings": 0, "monthly": 1_00},
+        {"savings": 50 * LAKH, "after": 6},
+        {"savings": 50 * LAKH - 1_00, "after": 6, "reserve": 0},
+        {"savings": 50 * LAKH + 1_00, "after": 1},
+        {"savings": 80 * LAKH, "reserve": 40 * LAKH},
+        {"overdraft": 8, "reserve": 0},
+        {"overdraft": 7.5},
+        {"rate": 0, "overdraft": 0.5, "return": 0},
+        {"rate": 59.5, "overdraft": 60, "months": 480, "after": 300},
+        {"return": 0},
+        {"return": 7},
+        {"return": 8.4},
+        {"return": 40, "after": 480},
+        {"months": 1, "after": 1},
+        {"months": 1, "after": 12, "savings": 49 * LAKH},
+        {"months": 480, "after": 479},
+        {"months": 480, "after": 480, "monthly": 0, "savings": 30_000_00, "reserve": 0},
+        {"after": 1},
+        {"after": 240, "monthly": 0},
+        {"principal": SMALLEST, "savings": 100_00, "monthly": 0, "reserve": 50_00, "after": 60},
+        {"principal": LARGEST, "savings": 9 * CRORE, "monthly": 5 * LAKH, "after": 100},
+    ]:
+        yield "parkings", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1417,6 +1564,7 @@ SOLVE = {
     "statements": check_interest,
     "educations": education,
     "golds": gold,
+    "parkings": parking,
 }
 
 
@@ -1430,6 +1578,7 @@ def cases():
         offers_of_a_lower_rate(rng),
         study_loans(rng),
         gold_loans(rng),
+        parked_savings(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out

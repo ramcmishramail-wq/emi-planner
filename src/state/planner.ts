@@ -28,6 +28,7 @@ import {
   type Loan,
   type MinimumId,
   type Paise,
+  type Parking,
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
@@ -142,6 +143,22 @@ export interface PlannerState extends LoanPlan {
     /** Null: the time left on the loan you have. */
     newMonths: number | null;
     cost: number;
+  };
+  overdraft: {
+    amount: number;
+    months: number;
+    /** Of an ordinary home loan, and of the one that savings can be parked in. */
+    ratePct: number;
+    overdraftPct: number;
+    savings: number;
+    /** What is added to the savings every month. */
+    monthly: number;
+    /** What savings earn in the bank, after tax. */
+    returnPct: number;
+    /** Savings to keep in the bank if an ordinary loan is prepaid with the rest. */
+    reserve: number;
+    /** After how long the ways are compared. */
+    years: number;
   };
   afford: {
     income: number;
@@ -357,6 +374,17 @@ export function defaultState(today: Date): PlannerState {
       newMonths: null,
       cost: 35_000,
     },
+    overdraft: {
+      amount: 50_00_000,
+      months: 240,
+      ratePct: 8,
+      overdraftPct: 8.5,
+      savings: 5_00_000,
+      monthly: 10_000,
+      returnPct: 4.5,
+      reserve: 2_00_000,
+      years: 10,
+    },
     afford: {
       income: 1_20_000,
       existingEmis: 0,
@@ -491,6 +519,20 @@ function sanitizeGold(g: Bag, d: PlannerState['gold']): PlannerState['gold'] {
   };
 }
 
+function sanitizeOverdraft(o: Bag, d: PlannerState['overdraft']): PlannerState['overdraft'] {
+  return {
+    amount: num(o.amount, LIMITS.amount, d.amount),
+    months: int(o.months, LIMITS.months, d.months),
+    ratePct: num(o.ratePct, LIMITS.rate, d.ratePct),
+    overdraftPct: num(o.overdraftPct, LIMITS.rate, d.overdraftPct),
+    savings: num(o.savings, LIMITS.money, d.savings),
+    monthly: num(o.monthly, LIMITS.money, d.monthly),
+    returnPct: num(o.returnPct, LIMITS.returnPct, d.returnPct),
+    reserve: num(o.reserve, LIMITS.money, d.reserve),
+    years: int(o.years, LIMITS.years, d.years),
+  };
+}
+
 /**
  * Rebuilds a state from untrusted data: a shared link, or storage written by an
  * older version. Any field that is missing or out of range falls back to its default.
@@ -592,6 +634,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     education: sanitizeEducation(bag(s.education), d.education),
     gold: sanitizeGold(bag(s.gold), d.gold),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
+    overdraft: sanitizeOverdraft(bag(s.overdraft), d.overdraft),
     afford: {
       income: num(afford.income, LIMITS.money, d.afford.income),
       existingEmis: num(afford.existingEmis, LIMITS.money, d.afford.existingEmis),
@@ -787,6 +830,17 @@ export function toGold(g: PlannerState['gold']): {
     }),
   };
 }
+
+export const toParking = (o: PlannerState['overdraft']): Parking => ({
+  principal: toPaise(o.amount),
+  months: o.months,
+  annualRatePct: o.ratePct,
+  overdraftPct: o.overdraftPct,
+  savings: toPaise(o.savings),
+  monthly: toPaise(o.monthly),
+  returnPct: o.returnPct,
+  reserve: toPaise(o.reserve),
+});
 
 export function toTax(
   tax: PlannerState['tax'],

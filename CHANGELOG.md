@@ -1,5 +1,17 @@
 # Changes
 
+## 2.1.0
+
+### Added
+
+- Overdraft loan: whether a home loan that you can park your savings in, such as SBI's MaxGain, is worth its higher rate.
+- It compares three ways to use the same savings: leaving them in the bank beside an ordinary loan, parking them in the overdraft loan, and prepaying an ordinary loan with them. For each it shows what you owe, what you can take out and when you could be debt-free.
+- It shows how much the overdraft loan has to hold to pay for itself, and how much money you would have to want within reach for it to beat prepaying. With the figures it opens with, prepaying wins unless you want to keep more than ₹3.47 lakh of your ₹5 lakh in the bank.
+
+### Changed
+
+- A chart no longer adds an empty band below zero for a loss too small to see.
+
 ## 2.0.0
 
 ### Added

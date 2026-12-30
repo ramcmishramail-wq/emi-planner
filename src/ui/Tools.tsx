@@ -11,7 +11,8 @@ export type ToolId =
   | 'gold'
   | 'afford'
   | 'rent'
-  | 'build';
+  | 'build'
+  | 'overdraft';
 
 interface Tool {
   id: ToolId;
@@ -71,6 +72,11 @@ const GROUPS: readonly { name: string; tools: readonly Tool[] }[] = [
         id: 'build',
         name: 'Home being built',
         about: 'Plan a loan that the bank releases in stages.',
+      },
+      {
+        id: 'overdraft',
+        name: 'Overdraft loan',
+        about: 'See if a home loan that holds your savings is worth its higher rate.',
       },
     ],
   },

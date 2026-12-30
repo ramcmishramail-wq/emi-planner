@@ -21,6 +21,7 @@ import {
   monthsFor,
   mostOn,
   noCostEmi,
+  parkSavings,
   paymentNow,
   planDebts,
   prepayOrInvest,
@@ -29,20 +30,24 @@ import {
   rentOrBuy,
   replayRepo,
   repoLinked,
+  reserveToPark,
+  shareToPark,
   toPaise,
   waysToFirstEmi,
   whenBuyingWins,
+  worth,
   type Debt,
   type DebtPlan,
   type LendersResult,
   type Loan,
+  type Parking,
   type RateAdjust,
   type RentBuyInput,
   type StudyWay,
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
 import { duration, inr, inrShort, pct } from '../src/state/format.ts';
-import { defaultState, toEducation, toGold } from '../src/state/planner.ts';
+import { defaultState, toEducation, toGold, toParking } from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
 const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
@@ -305,6 +310,49 @@ describe('the examples in docs/method.md', () => {
     says(`the borrower has to pay ${inr(payBack)}, or pledge gold worth ₹1 lakh`);
     expect(Math.round(addGrams * 9_000)).toBeGreaterThanOrEqual(1_00_000);
     expect(Math.round((addGrams - 0.01) * 9_000)).toBeLessThanOrEqual(1_00_000);
+  });
+
+  it('an overdraft loan, which is also what the planner opens with', () => {
+    const parking = toParking(defaultState(new Date()).overdraft);
+    const { principal, savings, monthly, reserve, annualRatePct, overdraftPct } = parking;
+    const { emi, overdraftEmi, ways } = parkSavings(parking, 120);
+    says(`You owe ${inrShort(principal)} for 20 years, at ${pct(annualRatePct)} or as`);
+    says(`as an overdraft at ${pct(overdraftPct)}. You have ${inrShort(savings)}, and can add`);
+    says(`add ${inr(monthly)} a month. In the bank it earns ${pct(parking.returnPct)} after tax`);
+    says(`The EMIs are ${inr(emi)} and ${inr(overdraftEmi)}. After 10 years`);
+    const row = (name: string, way: keyof typeof ways): void => {
+      const [now, bank] = [ways[way][120], ways.bank[120]];
+      if (!now || !bank) throw new Error('too few months');
+      const lead = way === 'bank' ? '' : `${inrShort(worth(now) - worth(bank))} `;
+      says(`| ${name} | ${inrShort(now.owed)} | ${inrShort(now.money)} | ${lead}|`);
+    };
+    row('Savings in the bank', 'bank');
+    row('Overdraft loan', 'overdraft');
+    row(`Prepay, with ${inrShort(reserve)} kept in the bank`, 'prepay');
+    const share = shareToPark(parking) ?? 0;
+    says(
+      `at least ${pct(share * 100, 1)} of what you owe, which is ${inrShort(share * principal)}`,
+    );
+    says(`if you want to keep more than ${inrShort(reserveToPark(parking, 120) ?? 0)} in the bank`);
+  });
+
+  it('the overdraft loan worked out by butter.money', () => {
+    const parking: Parking = {
+      principal: toPaise(80_00_000),
+      months: 240,
+      annualRatePct: 7.75,
+      overdraftPct: 8.15,
+      savings: toPaise(5_00_000),
+      monthly: toPaise(15_000),
+      // They use 4.55% a year, added every month.
+      returnPct: ((1 + 4.55 / 1200) ** 12 - 1) * 100,
+      reserve: 0,
+    };
+    const { ways } = parkSavings(parking, 120);
+    const owe = (['bank', 'overdraft', 'prepay'] as const).map((way) =>
+      inrShort(-worth(ways[way][120] ?? { owed: 0, money: 0 })),
+    );
+    says(`After 10 years, the three owe ${owe[0]}, ${owe[1]} and ${owe[2]} more than they have`);
   });
 
   it('rent or buy, which is also what the planner opens with', () => {

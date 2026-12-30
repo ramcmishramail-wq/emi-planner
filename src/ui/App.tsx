@@ -10,6 +10,7 @@ import { DebtsTab } from './DebtsTab.tsx';
 import { EducationTab } from './EducationTab.tsx';
 import { GoldTab } from './GoldTab.tsx';
 import { NoCostTab } from './NoCostTab.tsx';
+import { OverdraftTab } from './OverdraftTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { RentBuyTab } from './RentBuyTab.tsx';
 import { StatementTab } from './StatementTab.tsx';
@@ -42,6 +43,7 @@ const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   afford: AffordTab,
   rent: RentBuyTab,
   build: ConstructionTab,
+  overdraft: OverdraftTab,
 };
 
 export function App() {

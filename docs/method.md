@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 880 cases: 500 random ones, and 380 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 960 cases: 550 random ones, and 410 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -21,6 +21,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
+- [Overdraft home loans](#overdraft-home-loans)
 - [Tax](#tax)
 
 ## Money and rounding
@@ -287,6 +288,38 @@ The lead of buying is therefore
 which is what the table "Where the difference comes from" shows. "What it takes for buying to win" changes one figure at a time, the price growth or the rent, until the lead is zero.
 
 > **Example.** An ₹80 lakh home with ₹20 lakh down, at 8.5% for 20 years, 7% duty and ₹4,000 of upkeep, or the same home at a rent of ₹25,000. Prices, rent and upkeep rise 5% a year, savings grow 7%, selling costs 2%, and the profit is taxed at 13%. After 10 years the buyer has ₹80.24 lakh and the renter ₹95.45 lakh. Buying would win if prices rose by 6.4% a year.
+
+## Overdraft home loans
+
+Some home loans, such as SBI's MaxGain, are an overdraft. You can park savings in the loan and take them out again. The bank charges interest on what you owe less what is parked, and in return the rate can be a little higher than for an ordinary home loan.
+
+Three households have the same loan and the same savings. They also spend the same every month: the higher of the two EMIs, and what you add.
+
+- **Savings in the bank.** An ordinary loan. The savings grow in the bank, and what the EMI leaves over is added to them.
+- **Overdraft loan.** The savings are parked in it, and so is everything that is added, until they cover all that is owed. More would save nothing, so the rest goes to the bank.
+- **Prepay.** An ordinary loan, prepaid with the savings, except for what you want to keep in the bank. What the EMI leaves over prepays it too.
+
+What counts is the money that each could take out, less what it owes. With an overdraft loan, what you owe falls as if nothing had been parked. What you can take out is what you parked, and the interest it saved. Everything happens once a month, together with the EMI. Savings grow each month at the rate that adds up to their yearly growth.
+
+**To pay for itself**, the overdraft loan has to hold a share of what you owe. With $r$ the rate of the ordinary loan, $q$ the rate of the overdraft loan, and $s$ twelve times the monthly growth of savings, that is at least
+
+$$\frac{q - r}{q - s}$$
+
+because everything you owe costs $q - r$ more, and what is parked saves $q$ instead of earning $s$.
+
+**Prepaying** an ordinary loan saves interest too, at the lower rate, but you can't take that money out again. So a dearer overdraft loan only wins if you want to keep enough money within reach. The planner looks for the least you would have to keep in the bank, in whole rupees, by halving the range.
+
+> **Example.** You owe ₹50 lakh for 20 years, at 8% or as an overdraft at 8.5%. You have ₹5 lakh, and can add ₹10,000 a month. In the bank it earns 4.5% after tax. The EMIs are ₹41,823 and ₹43,392. After 10 years:
+>
+> | Way                                   |     You owe | You can take out | Better off by |
+> | ------------------------------------- | ----------: | ---------------: | ------------: |
+> | Savings in the bank                   | ₹34.47 lakh |      ₹25.17 lakh |               |
+> | Overdraft loan                        |    ₹35 lakh |      ₹30.48 lakh |    ₹4.78 lakh |
+> | Prepay, with ₹2 lakh kept in the bank |  ₹6.64 lakh |       ₹3.11 lakh |    ₹5.76 lakh |
+>
+> The overdraft loan pays for itself while it holds at least 12.2% of what you owe, which is ₹6.11 lakh on the first day. It beats prepaying only if you want to keep more than ₹3.47 lakh in the bank.
+>
+> The finance site butter.money [works out](https://butter.money/blog/posts/home-loan-overdraft-how-it-works-who-it-suits-and-what-to-ask-first/) ₹80 lakh for 20 years, at 7.75% or as an overdraft at 8.15%, with ₹5 lakh of savings and ₹15,000 a month. After 10 years, the three owe ₹21.1 lakh, ₹16.47 lakh and ₹13.25 lakh more than they have. The planner gets the same.
 
 ## Tax
 

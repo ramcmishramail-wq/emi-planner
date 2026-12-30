@@ -13,6 +13,7 @@ const TOOLS = [
   'Afford a home',
   'Rent or buy',
   'Home being built',
+  'Overdraft loan',
 ];
 const result = (page: Page) => page.getByRole('region', { name: 'Result' });
 const tools = (page: Page) => page.getByRole('navigation', { name: 'Tools' });
@@ -645,6 +646,46 @@ test('a gold loan with nothing to pay until the end runs for a year at most', as
   await page.getByLabel('How you repay').selectOption('All at the end');
   await expect(months).toHaveValue('12');
   await expect(ways.getByRole('row', { name: /^All at the end/ })).toBeVisible();
+});
+
+test('an overdraft loan is weighed against the bank and against prepaying', async ({ page }) => {
+  await goTo(page, 'Overdraft loan');
+  await expect(result(page)).toContainText('₹4.78\u00a0lakh better\u00a0off');
+  await expect(result(page)).toContainText('It pulls aheadAfter 1\u00a0year 5\u00a0months');
+  await expect(result(page)).toContainText(
+    'leaves you ₹97,965 better off than that, even with ₹2\u00a0lakh kept in the bank.',
+  );
+  const ways = page.getByRole('region', { name: 'The three ways' });
+  await expect(ways.getByRole('row', { name: /^You can take out/ })).toHaveText(
+    /₹25\.17.lakh₹30\.48.lakh₹3\.11.lakh$/,
+  );
+
+  await page.getByLabel('Keep in the bank if you prepay').fill('4 lakh');
+  await expect(result(page)).toContainText('It is also better than prepaying an ordinary loan');
+  await expect(result(page)).toContainText('Keep less than ₹3.47\u00a0lakh there');
+
+  await page.getByLabel('Savings you could park now').fill('2 lakh');
+  await page.getByLabel('What you can add a month').fill('0');
+  await expect(result(page)).toContainText('₹1.33\u00a0lakh worse\u00a0off');
+  await expect(result(page)).toContainText('Not in 20\u00a0years');
+  await page.getByLabel('Your savings earn a year, after tax').fill('9');
+  await expect(result(page)).toContainText('Leave them there, and take the cheaper loan.');
+});
+
+test('copying a loan keeps the overdraft loan the dearer of the two', async ({ page }) => {
+  await goTo(page, 'Overdraft loan');
+  const usual = page.getByLabel('Rate of an ordinary home loan');
+  const overdraft = page.getByLabel('Rate of the overdraft loan');
+  const copy = page.getByRole('button', { name: 'Copy my loan from Plan' });
+  await copy.click();
+  await expect(usual).toHaveValue('8.5');
+  await expect(overdraft).toHaveValue('9');
+  await expect(copy).toBeHidden();
+  await overdraft.fill('8.75');
+  await usual.fill('8');
+  await copy.click();
+  await expect(usual).toHaveValue('8.5');
+  await expect(overdraft).toHaveValue('8.75');
 });
 
 test('stages with decimals can add up to exactly 100%', async ({ page }) => {

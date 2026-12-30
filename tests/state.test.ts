@@ -23,6 +23,7 @@ import {
   toEducation,
   toEngine,
   toGold,
+  toParking,
   toTax,
 } from '../src/state/planner.ts';
 
@@ -286,6 +287,39 @@ describe('a gold loan', () => {
     const months = (way: string): number =>
       sanitize({ gold: { ...defaults.gold, way, months: 24 } }, defaults).gold.months;
     expect(['end', 'interest', 'emi'].map(months)).toEqual([12, 24, 24]);
+  });
+});
+
+describe('an overdraft loan', () => {
+  it('becomes paise', () => {
+    expect(toParking({ ...defaults.overdraft, monthly: 7_500.5 })).toEqual({
+      principal: 50_00_000_00,
+      months: 240,
+      annualRatePct: 8,
+      overdraftPct: 8.5,
+      savings: 5_00_000_00,
+      monthly: 7_500_50,
+      returnPct: 4.5,
+      reserve: 2_00_000_00,
+    });
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine = { ...defaults.overdraft, amount: 80_00_000, savings: 0, months: 180, years: 7 };
+    const link = encodeState({ ...defaults, overdraft: mine });
+    expect(decodeState(link, defaults)?.overdraft).toEqual(mine);
+    const broken = {
+      amount: 0,
+      months: 481,
+      ratePct: '8',
+      overdraftPct: -1,
+      savings: null,
+      monthly: -5,
+      returnPct: 41,
+      reserve: 1e12,
+      years: 2.5,
+    };
+    expect(sanitize({ overdraft: broken }, defaults).overdraft).toEqual(defaults.overdraft);
   });
 });
 

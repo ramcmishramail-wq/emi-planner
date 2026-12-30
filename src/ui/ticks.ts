@@ -48,13 +48,16 @@ export const wholeYearTicks = (count: number, most: number): Tick[] =>
 export const yearTicks = (startYear: number, count: number, most: number): Tick[] =>
   every(pickStep(YEAR_STEPS, count, most), 0, count, (i) => financialYearLabel(startYear + i));
 
-/** Round values that cover [min, max], for the vertical axis. */
+/**
+ * Round values that cover [min, max], for the vertical axis. A value may pass the last one by a
+ * fiftieth of a step, which is a pixel. Without that, a tiny loss would add a whole step below zero.
+ */
 export function valueTicks(min: number, max: number, count = 4): number[] {
   if (max <= min) return [min];
   const raw = (max - min) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = ([1, 2, 2.5, 5, 10].find((m) => m * power >= raw) ?? 10) * power;
-  const start = Math.floor(min / step);
-  const end = Math.ceil(max / step);
+  const start = Math.floor(min / step + 0.02);
+  const end = Math.ceil(max / step - 0.02);
   return Array.from({ length: end - start + 1 }, (_, i) => (start + i) * step);
 }
