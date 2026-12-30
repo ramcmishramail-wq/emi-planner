@@ -1,7 +1,16 @@
 import { useRef, type MouseEvent } from 'react';
 
 export type ToolId =
-  'plan' | 'check' | 'switch' | 'debts' | 'compare' | 'no-cost' | 'afford' | 'rent' | 'build';
+  | 'plan'
+  | 'check'
+  | 'switch'
+  | 'debts'
+  | 'compare'
+  | 'no-cost'
+  | 'education'
+  | 'afford'
+  | 'rent'
+  | 'build';
 
 interface Tool {
   id: ToolId;
@@ -36,6 +45,11 @@ const GROUPS: readonly { name: string; tools: readonly Tool[] }[] = [
         about: 'Compare what offers really cost, with fees and tax.',
       },
       { id: 'no-cost', name: 'No-cost EMI', about: 'See what a “no-cost” offer really costs.' },
+      {
+        id: 'education',
+        name: 'Education loan',
+        about: 'See what you will owe after the course, and how to owe less.',
+      },
     ],
   },
   {
@@ -60,7 +74,7 @@ const TOOLS = GROUPS.flatMap((group) => group.tools);
 export const TOOL_IDS = TOOLS.map((tool) => tool.id) as [ToolId, ...ToolId[]];
 export const nameOf = (id: ToolId): string => TOOLS.find((tool) => tool.id === id)?.name ?? '';
 
-/** Links to every tool: side by side on a wide screen, or in a menu where they don't fit. */
+/** Links to every tool: all in view on a wide screen, or in a menu where they don't fit. */
 export function Tools(props: {
   current: ToolId;
   addressOf: (tool: ToolId) => string;
@@ -83,13 +97,16 @@ export function Tools(props: {
     <nav className="tools" aria-label="Tools">
       <div className="tabs">
         {GROUPS.map((group) => (
-          <ul key={group.name} aria-label={group.name}>
-            {group.tools.map((tool) => (
-              <li key={tool.id}>
-                <a {...linkTo(tool.id)}>{tool.name}</a>
-              </li>
-            ))}
-          </ul>
+          <section key={group.name} aria-label={group.name}>
+            <p>{group.name}</p>
+            <ul>
+              {group.tools.map((tool) => (
+                <li key={tool.id}>
+                  <a {...linkTo(tool.id)}>{tool.name}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
       <button

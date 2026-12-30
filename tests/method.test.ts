@@ -7,6 +7,8 @@ import {
   compareLenders,
   costPct,
   dayText,
+  educationLoan,
+  educationTax,
   evaluateOffer,
   flatToReducingPct,
   MINIMUMS,
@@ -22,6 +24,7 @@ import {
   replayRepo,
   repoLinked,
   toPaise,
+  waysToFirstEmi,
   whenBuyingWins,
   type Debt,
   type DebtPlan,
@@ -29,10 +32,11 @@ import {
   type Loan,
   type RateAdjust,
   type RentBuyInput,
+  type StudyWay,
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
 import { duration, inr, inrShort, pct } from '../src/state/format.ts';
-import { defaultState } from '../src/state/planner.ts';
+import { defaultState, toEducation } from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
 const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
@@ -206,6 +210,61 @@ describe('the examples in docs/method.md', () => {
     const axis = { ...MINIMUMS[2], floor: toPaise(100) };
     says(`₹1,000 takes ${run(card(1_000, 45, MINIMUMS[1])).months} months`);
     says(`makes it ${run(card(5_000, 45, axis)).months} months`);
+  });
+
+  it('an education loan, which is also what the planner opens with', () => {
+    const { education } = defaultState(new Date(2026, 11, 30));
+    const { loan, options } = toEducation(education);
+    const ways = waysToFirstEmi(loan, options);
+    const way = (id: StudyWay['id']): StudyWay => {
+      const found = ways.find((w) => w.id === id);
+      if (!found) throw new Error(`no way called ${id}`);
+      return found;
+    };
+    const { owed, unpaidInterest, emi } = way('nothing').plan;
+    says(`${inrShort(toPaise(education.amount))} at ${pct(education.ratePct)}, paid out over`);
+    says(`${inrShort(unpaidInterest)} of interest has joined the loan`);
+    says(`That makes ${inrShort(owed)}, and an EMI of ${inr(emi)}`);
+    const { rows } = way('interest').plan;
+    says(`Paying the interest every month saves ${inrShort(way('interest').saving)}`);
+    says(`It is ${inr(rows[0]?.paid ?? 0)} a month in the first year`);
+    expect(rows[11]?.paid).toBe(rows[0]?.paid);
+    says(`and ${inr(rows[36]?.paid ?? 0)} in the last two`);
+    expect(rows[59]?.paid).toBe(rows[36]?.paid);
+    says(`savings at ${pct(options.savingsPct)} instead`);
+    says(`and you are ${inrShort(way('last').saving)} better off`);
+    says(`right after the course saves ${inrShort(way('sooner').saving)}`);
+
+    const tax = (id: StudyWay['id']): string =>
+      inrShort(
+        educationTax(way(id).plan.rows, education.taxPct).reduce((t, y) => t + y.taxSaved, 0),
+      );
+    says(`starts in August 2027, and at a tax rate of ${pct(education.taxPct)}`);
+    expect(education.start).toBe('2027-08');
+    says(`that loan saves ${tax('nothing')} of tax`);
+    says(`brings it down to ${tax('interest')}, because five of the eight years`);
+    says(`Paying it all at the end brings it up to ${tax('last')}`);
+  });
+
+  it('the education ministry’s example', () => {
+    const { education } = defaultState(new Date(2026, 11, 30));
+    const { rows } = educationLoan(
+      {
+        ...toEducation({ ...education, ratePct: 8.5, courseMonths: 24, help: 'part' }).loan,
+        releases: [
+          { month: 1, amount: toPaise(16_00_000) },
+          { month: 13, amount: toPaise(14_00_000) },
+        ],
+      },
+      'interest',
+    );
+    const year = (n: number, of: 'interest' | 'helped' | 'paid'): string =>
+      inrShort(rows.slice(12 * n - 12, 12 * n).reduce((t, r) => t + r[of], 0));
+    says(
+      `the interest is ${year(1, 'interest')}: PM-Vidyalaxmi pays ${year(1, 'helped')} and the student ${year(1, 'paid')}`,
+    );
+    says(`In each of the next two, it is ${year(2, 'helped')} and ${year(2, 'paid')}`);
+    expect([year(3, 'helped'), year(3, 'paid')]).toEqual([year(2, 'helped'), year(2, 'paid')]);
   });
 
   it('rent or buy, which is also what the planner opens with', () => {

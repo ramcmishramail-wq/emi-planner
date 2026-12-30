@@ -72,9 +72,13 @@ export function NumberField(props: NumberFieldProps) {
 export function TenureField(props: {
   label: string;
   value: number;
+  /** The longest one, in whole years. */
+  maxYears?: number;
   onChange: (months: number) => void;
 }) {
-  const { label, value, onChange } = props;
+  const { label, value, maxYears = 40 } = props;
+  const onChange = (total: number): void =>
+    props.onChange(Math.min(maxYears * 12, Math.max(1, total)));
   const years = Math.floor(value / 12);
   const months = value % 12;
   return (
@@ -85,8 +89,8 @@ export function TenureField(props: {
         kind="count"
         value={years}
         min={0}
-        max={40}
-        onChange={(y) => onChange(clampTenure(y * 12 + months))}
+        max={maxYears}
+        onChange={(y) => onChange(y * 12 + months)}
       />
       <NumberField
         label="Months"
@@ -94,12 +98,11 @@ export function TenureField(props: {
         value={months}
         min={0}
         max={11}
-        onChange={(m) => onChange(clampTenure(years * 12 + m))}
+        onChange={(m) => onChange(years * 12 + m)}
       />
     </fieldset>
   );
 }
-const clampTenure = (months: number): number => Math.min(480, Math.max(1, months));
 
 /** Month and year as two lists, because Safari and Firefox have no month picker on desktop. */
 export function MonthField(props: {

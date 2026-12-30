@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 734 cases: 410 random ones, and 324 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 800 cases: 450 random ones, and 350 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -16,6 +16,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Switching lender](#switching-lender)
 - [Several debts](#several-debts)
 - [Credit cards](#credit-cards)
+- [Education loans](#education-loans)
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
@@ -195,6 +196,34 @@ It falls as the balance does, which is why it takes so long. It is never less th
 > **Example.** On a card at 42%, GST makes the cost 49.56% a year. Someone who owes ₹80,000 on it and pays only the minimum of 2% starts with ₹4,904, needs 187 months, and pays ₹1.61 lakh of interest and GST. Paying ₹4,904 every month instead takes 28 months and costs ₹55,745.
 >
 > Two banks give examples of their own. Kotak says that ₹1,000 takes 14 months, and so does the planner. Axis Bank, whose minimum is at least ₹100, says that ₹5,000 takes about 7 years. The planner makes it 85 months.
+
+## Education loans
+
+The lender pays out the loan in equal parts, one at the start of each year or half-year of the course, or all of it at the start. Paise that don't divide go into the last part. You have nothing to repay until some months after the course, usually 12, and then the EMIs start.
+
+**Until then**, interest is charged every month on what has been paid out so far. Interest that nobody pays joins the loan, in one of two ways:
+
+- **When the EMIs start**, with most banks. Until then, no interest is charged on it. Banks call this simple interest.
+- **Every month**, with some other lenders. From then on, interest is charged on it too.
+
+If you pay something, it covers the unpaid interest first, and what is left over repays the loan. The first EMI is due a month after the break ends. It is worked out on everything owed by then.
+
+**Help from the government.** PM-Vidyalaxmi pays 3% a year, and PM-USP CSIS all the interest. Both cover at most ₹10 lakh of what has been paid out and not repaid, and stop 12 months after the course.
+
+**Ways to pay less.** Each way is compared with paying nothing until the EMIs. What you save is everything you would have paid, less everything you pay.
+
+- **The interest, all at the end** is one payment, in the last month before the EMIs. To compare it fairly, you put aside each month's interest when it is charged. What that earns until the end is added to what you save. Growth is as in [Prepay or invest](#prepay-or-invest). With a lender that charges interest on unpaid interest, waiting is no use, so this way is left out.
+- **The interest, every month** gets the lower rate, if your bank gives one for that. You can say whether it lasts until the EMIs start or for the whole loan.
+
+> **Example.** ₹12 lakh at 9.5%, paid out over a course of four years. By the first EMI, a year after the course, ₹3.99 lakh of interest has joined the loan. That makes ₹15.99 lakh, and an EMI of ₹20,691 for ten years.
+>
+> Paying the interest every month saves ₹2.21 lakh. It is ₹2,375 a month in the first year and ₹9,500 in the last two. Put the same money into savings at 6% instead, pay all of it just before the first EMI, and you are ₹2.68 lakh better off. Starting the EMIs right after the course saves ₹1.77 lakh.
+>
+> The education ministry's own example is a loan of ₹30 lakh at 8.5% for two years, with ₹16 lakh paid out in the first and the rest in the second. In the first year the interest is ₹1.36 lakh: PM-Vidyalaxmi pays ₹30,000 and the student ₹1.06 lakh. In each of the next two, it is ₹30,000 and ₹2.25 lakh. The planner gets the same.
+
+**Tax.** In the old regime, all the interest you pay comes off your income, for eight tax years. They start with the first year in which you pay any. Only interest that is paid as interest counts here. What has joined the loan is repaid as part of the loan, so it is left out.
+
+> **Example.** For a course that starts in August 2027, and at a tax rate of 31.2%, that loan saves ₹2.55 lakh of tax. Paying the interest every month brings it down to ₹2.09 lakh, because five of the eight years are over before the first EMI. Paying it all at the end brings it up to ₹3.16 lakh.
 
 ## Homes under construction
 

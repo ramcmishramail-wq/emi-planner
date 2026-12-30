@@ -2,6 +2,7 @@ import {
   addMonths,
   announcedRates,
   emiFor,
+  equalReleases,
   firstMargin,
   isMonth,
   likelyRate,
@@ -16,6 +17,7 @@ import {
   type Charged,
   type ConstructionLoan,
   type Debt,
+  type EducationLoan,
   type Loan,
   type MinimumId,
   type Paise,
@@ -25,6 +27,7 @@ import {
   type RepoPeriod,
   type TaxHome,
   type TaxOwner,
+  type StudyOptions,
 } from '../engine/index.ts';
 
 /** A loan and what the user means to do with it, in rupees, percent and 'YYYY-MM'. */
@@ -83,6 +86,28 @@ export interface PlannerState extends LoanPlan {
   };
   compare: { amount: number; offers: OfferState[] };
   noCost: { price: number; cashPrice: number; months: number; ratePct: number; fee: number };
+  education: {
+    amount: number;
+    ratePct: number;
+    /** The month the course starts, and the lender first pays. */
+    start: string;
+    courseMonths: number;
+    /** Months of the course between two payments by the lender. 0: it pays everything at the start. */
+    payEvery: 0 | 6 | 12;
+    /** Months after the course before the EMIs start. */
+    breakMonths: number;
+    months: number;
+    adds: EducationLoan['adds'];
+    help: EducationLoan['help'];
+    /** What the borrower pays every month until the EMIs start. */
+    monthly: number;
+    /** Points off the rate for paying all interest until the EMIs, and whether the EMIs get it too. */
+    cutPct: number;
+    cutLasts: boolean;
+    savingsPct: number;
+    regime: 'old' | 'new';
+    taxPct: number;
+  };
   transfer: {
     outstanding: number;
     currentRatePct: number;
@@ -178,6 +203,8 @@ export const LIMITS = {
   returnPct: { min: 0, max: 40 },
   growthPct: { min: -20, max: 40 },
   years: { min: 1, max: 40 },
+  courseMonths: { min: 1, max: 120 },
+  breakMonths: { min: 0, max: 24 },
 } as const;
 
 export const MAX_LIST = 12;
@@ -190,6 +217,8 @@ export const MAX_OFFERS = 4;
 export function defaultState(today: Date): PlannerState {
   const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const firstEmi = addMonths(thisMonth, 1);
+  // Most courses in India start in July or August.
+  const nextAugust = `${today.getFullYear() + (today.getMonth() > 7 ? 1 : 0)}-08`;
   return {
     loan: { amount: 50_00_000, ratePct: 8.5, months: 240, emi: null, firstEmi, fixedRate: false },
     chargePct: 0,
@@ -260,6 +289,23 @@ export function defaultState(today: Date): PlannerState {
       ],
     },
     noCost: { price: 60_000, cashPrice: 57_000, months: 6, ratePct: 15, fee: 199 },
+    education: {
+      amount: 12_00_000,
+      ratePct: 9.5,
+      start: nextAugust,
+      courseMonths: 48,
+      payEvery: 12,
+      breakMonths: 12,
+      months: 120,
+      adds: 'once',
+      help: 'none',
+      monthly: 0,
+      cutPct: 0,
+      cutLasts: false,
+      savingsPct: 6,
+      regime: 'new',
+      taxPct: 31.2,
+    },
     transfer: {
       outstanding: 40_00_000,
       currentRatePct: 9.25,
@@ -364,6 +410,26 @@ function sanitizeTransfer(t: Bag, d: PlannerState['transfer']): PlannerState['tr
   };
 }
 
+function sanitizeEducation(e: Bag, d: PlannerState['education']): PlannerState['education'] {
+  return {
+    amount: num(e.amount, LIMITS.amount, d.amount),
+    ratePct: num(e.ratePct, LIMITS.rate, d.ratePct),
+    start: month(e.start, d.start),
+    courseMonths: int(e.courseMonths, LIMITS.courseMonths, d.courseMonths),
+    payEvery: e.payEvery === 0 || e.payEvery === 6 ? e.payEvery : 12,
+    breakMonths: int(e.breakMonths, LIMITS.breakMonths, d.breakMonths),
+    months: int(e.months, LIMITS.months, d.months),
+    adds: e.adds === 'monthly' ? 'monthly' : 'once',
+    help: e.help === 'part' || e.help === 'all' ? e.help : 'none',
+    monthly: num(e.monthly, LIMITS.money, d.monthly),
+    cutPct: num(e.cutPct, LIMITS.chargePct, d.cutPct),
+    cutLasts: e.cutLasts === true,
+    savingsPct: num(e.savingsPct, LIMITS.returnPct, d.savingsPct),
+    regime: e.regime === 'old' ? 'old' : 'new',
+    taxPct: num(e.taxPct, LIMITS.pct, d.taxPct),
+  };
+}
+
 /**
  * Rebuilds a state from untrusted data: a shared link, or storage written by an
  * older version. Any field that is missing or out of range falls back to its default.
@@ -462,6 +528,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
       ratePct: num(noCost.ratePct, LIMITS.rate, d.noCost.ratePct),
       fee: num(noCost.fee, LIMITS.money, d.noCost.fee),
     },
+    education: sanitizeEducation(bag(s.education), d.education),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     afford: {
       income: num(afford.income, LIMITS.money, d.afford.income),
@@ -611,6 +678,31 @@ export function toConstruction(build: PlannerState['build']): ConstructionLoan {
     start: build.start,
     possession: at(build.possession),
     stages: build.stages.map((s) => ({ month: at(s.from), sharePct: s.sharePct })),
+  };
+}
+
+export function toEducation(e: PlannerState['education']): {
+  loan: EducationLoan;
+  options: StudyOptions;
+} {
+  return {
+    loan: {
+      releases: equalReleases(toPaise(e.amount), e.courseMonths, e.payEvery),
+      start: e.start,
+      studyRatePct: e.ratePct,
+      annualRatePct: e.ratePct,
+      courseMonths: e.courseMonths,
+      breakMonths: e.breakMonths,
+      months: e.months,
+      adds: e.adds,
+      help: e.help,
+    },
+    options: {
+      monthly: toPaise(e.monthly),
+      cutPct: e.cutPct,
+      cutLasts: e.cutLasts,
+      savingsPct: e.savingsPct,
+    },
   };
 }
 

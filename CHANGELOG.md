@@ -1,5 +1,18 @@
 # Changes
 
+## 1.9.0
+
+### Added
+
+- Education loan: what you will owe when the EMIs start, once the interest from your years of study has joined the loan. It covers banks, which charge simple interest until then, and lenders that add unpaid interest every month.
+- It compares the ways to owe less: paying the interest every month, saving up and paying all of it just before the first EMI, or starting the EMIs right after the course. A lower rate for paying every month is counted, for as long as your bank gives it.
+- The government's help with the interest, PM-Vidyalaxmi and PM-USP CSIS, is counted. The planner gets the same figures as the example in the ministry's guidelines.
+- The tax deduction in the old regime is counted over its eight tax years, which start early if you pay interest while studying.
+
+### Changed
+
+- On a computer, every tool is now in view at the top of the page, under the question it answers. Tablets held sideways and small laptops get this too, instead of a menu.
+
 ## 1.8.0
 
 ### Added

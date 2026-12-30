@@ -20,6 +20,7 @@ import {
   smallestEmi,
   toConstruction,
   toDebt,
+  toEducation,
   toEngine,
   toTax,
 } from '../src/state/planner.ts';
@@ -201,6 +202,54 @@ describe('typed values to engine input', () => {
     };
     expect(run(fixed)).toBeGreaterThan(0);
     expect(run({ ...fixed, loan: defaults.loan })).toBe(0);
+  });
+});
+
+describe('an education loan', () => {
+  it('starts in the next August', () => {
+    const start = (year: number, month: number): string =>
+      defaultState(new Date(year, month - 1, 15)).education.start;
+    expect([start(2026, 12), start(2027, 1), start(2027, 8), start(2027, 9)]).toEqual([
+      '2027-08',
+      '2027-08',
+      '2027-08',
+      '2028-08',
+    ]);
+  });
+
+  it('becomes parts paid out over the course, at one rate', () => {
+    const { loan, options } = toEducation({ ...defaults.education, monthly: 3_000, cutPct: 0.5 });
+    expect(loan.releases).toHaveLength(4);
+    expect(loan.releases[3]).toEqual({ month: 37, amount: 3_00_000_00 });
+    expect([loan.studyRatePct, loan.annualRatePct]).toEqual([9.5, 9.5]);
+    expect(options).toEqual({ monthly: 3_000_00, cutPct: 0.5, cutLasts: false, savingsPct: 6 });
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine = {
+      ...defaults.education,
+      payEvery: 6 as const,
+      adds: 'monthly' as const,
+      help: 'part' as const,
+      breakMonths: 0,
+      cutLasts: true,
+      regime: 'old' as const,
+    };
+    const link = encodeState({ ...defaults, education: mine });
+    expect(decodeState(link, defaults)?.education).toEqual(mine);
+    const broken = {
+      ...mine,
+      amount: 5,
+      courseMonths: 500,
+      breakMonths: 2.5,
+      payEvery: 7,
+      adds: 'x',
+      help: 'every',
+      regime: 'none',
+      start: '2027-13',
+      cutLasts: 'yes',
+    };
+    expect(sanitize({ education: broken }, defaults).education).toEqual(defaults.education);
   });
 });
 

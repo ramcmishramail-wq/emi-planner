@@ -285,6 +285,87 @@ def debts(case):
     return None
 
 
+def study(case, habit, cut=0, lasts=False, wait=None):
+    """A loan paid out during a course. `habit` is what the borrower pays before the EMIs."""
+    course, every = case["course"], case["every"]
+    wait = course + case["break"] if wait is None else wait
+    rate = max(exact(case["rate"]) - exact(cut), Fraction(0))
+    aid = {"none": Fraction(0), "part": min(rate, Fraction(3)), "all": rate}[case["help"]]
+    times = ceil(Fraction(course, every)) if every else 1
+    parts = [case["amount"] // times] * times
+    parts[-1] += case["amount"] - sum(parts)
+    lent = arrears = helped = 0
+    paid, of_interest = [], []
+    for month in range(wait):
+        if parts and month % (every or 1) == 0:
+            lent += parts.pop(0)
+        owed = lent + arrears if case["adds"] == "monthly" else lent
+        arrears += paise(owed * rate / 1200)
+        if month < course + 12:
+            share = paise(min(lent, 10 * LAKH) * aid / 1200)
+            arrears -= share
+            helped += share
+        if habit == "interest" or habit == "last" and month == wait - 1:
+            pay = arrears
+        else:
+            pay = 0 if habit == "last" else min(habit, lent + arrears)
+        paid.append(pay)
+        of_interest.append(min(pay, arrears))
+        lent -= max(0, pay - arrears)
+        arrears = max(0, arrears - pay)
+    owed = lent + arrears
+    if not lasts:
+        rate = exact(case["rate"])
+    before = sum(paid)
+    emi = 0
+    if owed:
+        emi = instalment(owed, rate, case["months"])
+        payments, balances = repay(owed, rate, case["months"])
+        paid += payments
+        openings = [owed, *balances]
+        of_interest += [p - (a - b) for p, a, b in zip(payments, openings, balances)]
+    # Eight tax years, from the first one with any interest. Payment n is made n months after the start.
+    years = {}
+    for n, part in enumerate(of_interest, 1):
+        year = (case["start"] + n) // 12
+        years[year] = years.get(year, 0) + part
+    first = min((year for year, part in years.items() if part), default=0)
+    saved = sum(paise(part * exact(case["tax"]) / 100) for year, part in years.items() if year < first + 8)
+    return {
+        "before": before,
+        "owed": owed,
+        "emi": emi,
+        "helped": helped,
+        "interest": sum(paid) - case["amount"],
+        "tax": saved,
+        "early": paid[:wait],
+    }
+
+
+def education(case):
+    ways = {"nothing": study(case, 0)}
+    if case["monthly"]:
+        ways["some"] = study(case, case["monthly"])
+    if ways["nothing"]["owed"] > case["amount"]:
+        ways["interest"] = study(case, "interest", case["cut"], case["lasts"])
+        if case["adds"] == "once":
+            ways["last"] = study(case, "last")
+    if case["break"]:
+        ways["sooner"] = study(case, 0, wait=case["course"])
+    usual = ways["nothing"]["interest"]
+    for name, way in ways.items():
+        way["saving"] = usual - way["interest"]
+        way.pop("early")
+        if name == "last":
+            each = study(case, "interest")["early"]
+            earned = sum(
+                Decimal(amount) * (growth(case["savings"], Decimal(len(each) - n) / 12) - 1)
+                for n, amount in enumerate(each, 1)
+            )
+            way["saving"] += int(earned.to_integral_value())
+    return ways
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -1089,6 +1170,72 @@ def offers_of_a_lower_rate(rng):
         yield "lenders", {**usual, **change}
 
 
+def study_loans(rng):
+    """Education loans: 40 random, 26 unusual."""
+    for _ in range(40):
+        yield "educations", {
+            "amount": rng.randrange(1_00_000, 60_00_000) * 100,
+            "rate": rng.randrange(7 * 20, 14 * 20) / 20,
+            "course": rng.choice([10, 12, 18, 24, 36, 42, 48, 60, 66]),
+            "every": rng.choice([0, 6, 12, 12]),
+            "break": rng.choice([0, 6, 12, 12]),
+            "months": rng.randrange(24, 181),
+            "adds": rng.choice(["once", "once", "monthly"]),
+            "help": rng.choice(["none", "none", "part", "all"]),
+            "monthly": rng.choice([0, rng.randrange(500, 30_000) * 100]),
+            "cut": rng.choice([0, 0.5, 1]),
+            "lasts": rng.choice([True, False]),
+            "savings": rng.randrange(3 * 20, 9 * 20) / 20,
+            "start": rng.randrange(12),
+            "tax": rng.choice([5.2, 20.8, 31.2]),
+        }
+    usual = {
+        "amount": 12 * LAKH,
+        "rate": 9.5,
+        "course": 48,
+        "every": 12,
+        "break": 12,
+        "months": 120,
+        "adds": "once",
+        "help": "none",
+        "monthly": 0,
+        "cut": 0,
+        "lasts": False,
+        "savings": 6,
+        "start": 4,
+        "tax": 31.2,
+    }
+    for change in [
+        {},
+        {"rate": 0},
+        {"rate": 0, "monthly": 50_000_00, "adds": "monthly"},
+        {"rate": 60, "adds": "monthly", "course": 120, "break": 24, "months": 480},
+        {"rate": 60, "break": 24, "months": 480},
+        {"rate": 2, "help": "part"},
+        {"rate": 2, "help": "part", "cut": 10, "lasts": True},
+        {"cut": 9.5, "lasts": True},
+        {"cut": 9.5},
+        {"course": 1, "break": 0, "months": 1},
+        {"course": 1, "break": 24, "months": 1, "every": 0},
+        {"course": 13, "amount": 10 * LAKH + 1},
+        {"course": 11, "every": 6, "amount": SMALLEST},
+        {"course": 35, "every": 6, "help": "all"},
+        {"amount": 10 * LAKH, "help": "all"},
+        {"amount": 10 * LAKH, "help": "all", "adds": "monthly", "break": 24},
+        {"amount": 30 * LAKH, "help": "part", "break": 24, "cut": 1, "monthly": 10_000_00},
+        {"amount": 40 * LAKH, "help": "all", "adds": "monthly", "monthly": 12_345_67},
+        {"monthly": 1_00},
+        {"monthly": 2_375_00},
+        {"monthly": 25_000_00},
+        {"monthly": 26_000_00, "every": 0},
+        {"monthly": 5 * LAKH},
+        {"savings": 0},
+        {"savings": 40, "start": 11, "tax": 100},
+        {"amount": LARGEST, "every": 6, "monthly": LAKH},
+    ]:
+        yield "educations", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1132,13 +1279,16 @@ SOLVE = {
     "taxes": tax,
     "cards": card_emi,
     "statements": check_interest,
+    "educations": education,
 }
 
 
 def cases():
     out = {name: [] for name in SOLVE}
     rng = random.Random(20261230)
-    for name, case in chain(everyday(rng), unusual(), credit_cards(rng), offers_of_a_lower_rate(rng)):
+    for name, case in chain(
+        everyday(rng), unusual(), credit_cards(rng), offers_of_a_lower_rate(rng), study_loans(rng)
+    ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out
 

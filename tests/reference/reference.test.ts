@@ -8,7 +8,9 @@ import {
   chargedRates,
   checkInterest,
   constructionLoan,
+  educationTax,
   emiFor,
+  equalReleases,
   evaluateOffer,
   compareLenders,
   evaluateTransfer,
@@ -20,9 +22,11 @@ import {
   rentOrBuy,
   repoLinked,
   taxByYear,
+  waysToFirstEmi,
   type Adjust,
   type ConstructionMode,
   type DebtOrder,
+  type EducationLoan,
   type Loan,
   type PlanOptions,
   type RateAdjust,
@@ -144,6 +148,46 @@ describe('the engine agrees with a separate implementation', () => {
       interest: plan.totalInterest,
       before: plan.paidBeforePossession,
     }).toEqual(want);
+  });
+
+  it.each(reference.educations.map((c, i) => [i, c] as const))('education %i', (_, c) => {
+    const { input, expect: want } = c;
+    const ways = waysToFirstEmi(
+      {
+        releases: equalReleases(input.amount, input.course, input.every),
+        // Month 0 of a case is April.
+        start: addMonths('2027-04', input.start),
+        studyRatePct: input.rate,
+        annualRatePct: input.rate,
+        courseMonths: input.course,
+        breakMonths: input.break,
+        months: input.months,
+        adds: input.adds as EducationLoan['adds'],
+        help: input.help as EducationLoan['help'],
+      },
+      {
+        monthly: input.monthly,
+        cutPct: input.cut,
+        cutLasts: input.lasts,
+        savingsPct: input.savings,
+      },
+    );
+    expect(ways.map((w) => w.id)).toEqual(Object.keys(want));
+    for (const { id, plan, saving } of ways) {
+      const { tax, saving: wantSaving, ...rest } = want[id as 'nothing'];
+      expect({
+        before: plan.paidBefore,
+        owed: plan.owed,
+        emi: plan.emi,
+        helped: plan.helped,
+        interest: plan.totalInterest,
+      }).toEqual(rest);
+      near(saving, wantSaving);
+      near(
+        educationTax(plan.rows, input.tax).reduce((t, y) => t + y.taxSaved, 0),
+        tax,
+      );
+    }
   });
 
   it.each(reference.homes.map((c, i) => [i, c] as const))('home %i', (_, c) => {

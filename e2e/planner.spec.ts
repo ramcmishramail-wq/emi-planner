@@ -8,6 +8,7 @@ const TOOLS = [
   'Clear debts',
   'Compare loans',
   'No-cost EMI',
+  'Education loan',
   'Afford a home',
   'Rent or buy',
   'Home being built',
@@ -562,6 +563,53 @@ test('paying only the minimum on a card is shown to take years', async ({ page }
   await expect(card).toContainText('49.56% a year with GST');
   await card.getByLabel('What it is').selectOption('Loan');
   await expect(closing).toHaveText('2 yr 1 mo');
+});
+
+test('an education loan shows what it grows to, and how to owe less', async ({ page }) => {
+  await goTo(page, 'Education loan');
+  await expect(result(page)).toContainText('You owe when the EMIs start₹15.99\u00a0lakh');
+  await expect(result(page)).toContainText('₹3.99\u00a0lakh of unpaid interest');
+  const ways = page.getByRole('region', { name: 'Ways to pay less' });
+  await expect(ways.getByRole('row', { name: /all at the end/ })).toContainText('₹2.68\u00a0lakh');
+  await expect(page.getByText('Save first, pay later.')).toBeVisible();
+
+  // What you pay early is your own plan, and goes to the top.
+  await page.getByLabel('You pay a month').fill('9,500');
+  await expect(result(page)).toContainText('out of the ₹12\u00a0lakh you were lent');
+  await expect(ways.getByRole('row', { name: /^₹9,500 a month/ })).toBeVisible();
+  await page.getByLabel('You pay a month').fill('0');
+
+  // A lower rate can be worth more than what savings earn.
+  await page.getByLabel('Rate cut for paying all the interest').fill('1');
+  await expect(page.getByText('Save first, pay later.')).toBeVisible();
+  await page.getByLabel('The cut lasts').selectOption('For the whole loan');
+  await expect(page.getByText('Paying every month is worth it here.')).toBeVisible();
+
+  await page.getByLabel('Interest you don’t pay joins the loan').selectOption('monthly');
+  await expect(page.getByText('charges interest on unpaid interest')).toBeVisible();
+  await expect(ways.getByRole('row', { name: /all at the end/ })).toHaveCount(0);
+});
+
+test('the government can pay the interest while you study', async ({ page }) => {
+  await goTo(page, 'Education loan');
+  await page.getByLabel('Loan amount').fill('8 lakh');
+  await page.getByLabel('The government pays').selectOption('part');
+  await expect(page.getByText('up to ₹8 lakh a year')).toBeVisible();
+  await expect(result(page)).toContainText('Government pays₹84,000');
+  await page.getByLabel('The government pays').selectOption('all');
+  await expect(result(page)).toContainText('the loan itself, without any interest added');
+  await expect(page.getByText('paying earlier saves you nothing')).toBeVisible();
+});
+
+test('interest paid while studying uses up the tax years', async ({ page }) => {
+  await goTo(page, 'Education loan');
+  await page.getByLabel('Rate cut for paying all the interest').fill('1');
+  await page.getByLabel('The cut lasts').selectOption('For the whole loan');
+  const card = page.locator('section', { hasText: 'Tax regime of whoever pays' }).last();
+  await expect(card).toContainText('The new regime gives no deduction');
+  await card.getByLabel('Tax regime of whoever pays').selectOption('Old regime');
+  await expect(card).toContainText('only for 8 tax years');
+  await expect(card).toContainText('paying the interest all at the end saves you the most');
 });
 
 test('stages with decimals can add up to exactly 100%', async ({ page }) => {
