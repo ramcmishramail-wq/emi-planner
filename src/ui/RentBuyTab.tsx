@@ -273,15 +273,16 @@ export function RentBuyTab({ state, update }: TabProps) {
         <section className="card">
           <h2>What it takes for buying to win</h2>
           <p className="note">
-            Either one is enough, with everything else as you entered it. Price rises are a year.
+            Buying wins if either figure is at least this high, with everything else as you entered
+            it.
           </p>
           <div className="scroll" tabIndex={0} role="region" aria-label="Break-even table">
             <table className="wrap">
               <thead>
                 <tr>
                   <th scope="col">If you stay</th>
-                  <th scope="col">Prices rise at least</th>
-                  <th scope="col">Or rent today is at least</th>
+                  <th scope="col">Prices rise a year by</th>
+                  <th scope="col">Rent today</th>
                 </tr>
               </thead>
               <tbody>

@@ -19,6 +19,8 @@ It runs entirely in the browser. There is no server, no account and no tracking,
 - **Afford a home.** The highest price your income and savings can both reach, within the lending ceilings for each loan size.
 - **Rent or buy.** Where each choice leaves you, year by year, and how fast home prices would have to rise for buying to win.
 
+![Rent or buy, with the year in which buying pulls ahead](docs/rent-or-buy.png)
+
 Tax savings cover both regimes, homes you live in or rent out, two co-owners, and interest paid during construction.
 
 Amounts can be typed as `50,00,000`, `50 lakh` or `1.2cr`. Plans are saved in your browser. "Copy link" puts your figures in the link after the `#`, a part that browsers don't send to the web server, but anyone who has the link can read them.
