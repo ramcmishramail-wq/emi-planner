@@ -14,7 +14,14 @@ import { LIMITS, MAX_LIST, replaceAt, toEngine, type PlannerState } from '../sta
 import type { TabProps } from './App.tsx';
 import { LineChart, StackedBars } from './charts.tsx';
 import { MonthField, NumberField, Select, Stat, TenureField } from './fields.tsx';
-import { GoalCard, InvestCard, ShockCard } from './PlanCards.tsx';
+import {
+  GoalCard,
+  highestEmi,
+  InvestCard,
+  RATE_ADJUST,
+  ReplayCard,
+  ShockCard,
+} from './PlanCards.tsx';
 import { ScheduleTable } from './ScheduleTable.tsx';
 import { TaxCard } from './TaxCard.tsx';
 import { calendarTicks, yearTicks } from './ticks.ts';
@@ -27,11 +34,6 @@ const REPEAT = [
 const PREPAY_ADJUST = [
   ['tenure', 'Finish sooner'],
   ['emi', 'Lower the EMI'],
-] as const;
-const RATE_ADJUST = [
-  ['tenure', 'Tenure'],
-  ['emi', 'EMI'],
-  ['both', 'Half in each'],
 ] as const;
 
 function Inputs({ state, update }: TabProps) {
@@ -262,8 +264,7 @@ export function PlanTab({ state, update }: TabProps) {
   const saved = baseline.totalPaid - plan.totalPaid;
   const sooner = baseline.months - plan.months;
   const ends = (s: Schedule): string => monthLabel(addMonths(loan.firstEmi, s.months - 1));
-  // The last instalment settles the balance and can be a few rupees over the EMI.
-  const highestEmi = Math.max(plan.firstEmi, ...plan.rows.slice(0, -1).map((r) => r.emi));
+  const top = highestEmi(plan);
   const points = Math.max(plan.months, extra ? baseline.months : 0) + 1;
 
   const years = useMemo(() => {
@@ -310,7 +311,7 @@ export function PlanTab({ state, update }: TabProps) {
               note={extra ? `${inrShort(baseline.totalInterest)} without paying extra` : undefined}
             />
             <Stat label="Total you pay" value={inrShort(plan.totalPaid)} />
-            {highestEmi > plan.firstEmi && <Stat label="Highest EMI" value={inr(highestEmi)} />}
+            {top > plan.firstEmi && <Stat label="Highest EMI" value={inr(top)} />}
             {plan.totalCharges > 0 && (
               <Stat label="Prepayment charges" value={inr(plan.totalCharges)} />
             )}
@@ -356,6 +357,9 @@ export function PlanTab({ state, update }: TabProps) {
 
         <GoalCard state={state} update={update} loan={loan} options={options} plan={plan} />
         <ShockCard loan={loan} />
+        {!state.loan.fixedRate && (
+          <ReplayCard state={state} update={update} loan={loan} options={options} />
+        )}
         {extra && <InvestCard state={state} update={update} baseline={baseline} plan={plan} />}
         <TaxCard state={state} update={update} rows={plan.rows} completed={null} />
 

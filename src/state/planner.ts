@@ -2,6 +2,7 @@ import {
   addMonths,
   isMonth,
   monthsBetween,
+  REPO_CHANGES,
   toPaise,
   type Adjust,
   type ConstructionLoan,
@@ -9,6 +10,7 @@ import {
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
+  type RepoPeriod,
   type TaxHome,
   type TaxOwner,
 } from '../engine/index.ts';
@@ -20,6 +22,8 @@ export interface PlannerState {
   stepUpPct: number;
   prepayments: { amount: number; from: string; everyMonths: number; adjust: Adjust }[];
   rateChanges: { from: string; ratePct: number; adjust: RateAdjust }[];
+  /** Which stretch of RBI history to replay on the loan, and how it reaches the loan. */
+  replay: { period: ReplayId; adjust: RateAdjust; resetEvery: number };
   /** Month by which the user wants to be debt-free. */
   goal: string;
   returnPct: number;
@@ -82,6 +86,18 @@ export interface OfferState {
   feeFlat: number;
 }
 
+/** Stretches of RBI history that can be replayed on a loan. */
+export const REPLAYS = {
+  rise2010: { from: '2010-03', to: '2011-10' },
+  rise2022: { from: '2022-05', to: '2023-02' },
+  cut2019: { from: '2019-02', to: '2020-05' },
+  cut2025: { from: '2025-02', to: '2025-12' },
+  all: { from: '2010-03', to: REPO_CHANGES.at(-1)?.[0].slice(0, 7) ?? '2010-03' },
+} satisfies Record<string, RepoPeriod>;
+export type ReplayId = keyof typeof REPLAYS;
+const isReplay = (value: unknown): value is ReplayId =>
+  typeof value === 'string' && Object.hasOwn(REPLAYS, value);
+
 /** GST on lenders' processing fees. */
 export const GST_PCT = 18;
 
@@ -114,6 +130,7 @@ export function defaultState(today: Date): PlannerState {
       { amount: 1_00_000, from: addMonths(firstEmi, 11), everyMonths: 12, adjust: 'tenure' },
     ],
     rateChanges: [],
+    replay: { period: 'rise2010', adjust: 'emi', resetEvery: 3 },
     goal: addMonths(firstEmi, 119),
     returnPct: 7,
     tax: {
@@ -196,6 +213,7 @@ const list = (value: unknown, max: number): Bag[] | null =>
 export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
   const s = bag(value);
   const loan = bag(s.loan);
+  const replay = bag(s.replay);
   const tax = bag(s.tax);
   const compare = bag(s.compare);
   const debts = bag(s.debts);
@@ -241,6 +259,11 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
         ratePct: num(c.ratePct, LIMITS.rate, d.loan.ratePct),
         adjust: rateAdjust(c.adjust),
       })) ?? d.rateChanges,
+    replay: {
+      period: isReplay(replay.period) ? replay.period : d.replay.period,
+      adjust: replay.adjust === undefined ? d.replay.adjust : rateAdjust(replay.adjust),
+      resetEvery: replay.resetEvery === 1 ? 1 : 3,
+    },
     returnPct: num(s.returnPct, LIMITS.returnPct, d.returnPct),
     goal: month(s.goal, addMonths(firstEmi, 119)),
     tax: {

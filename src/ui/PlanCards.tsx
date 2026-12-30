@@ -1,18 +1,35 @@
 import { useMemo } from 'react';
 import {
   addMonths,
+  buildSchedule,
   extraToFinishBy,
   monthsBetween,
   prepayOrInvest,
   rateShocks,
+  replayRepo,
+  repoMoves,
   type Loan,
+  type Paise,
   type PlanOptions,
+  type RateAdjust,
   type Schedule,
 } from '../engine/index.ts';
 import { duration, inr, inrShort, monthLabel, pct } from '../state/format.ts';
-import { LIMITS, MAX_LIST } from '../state/planner.ts';
+import { LIMITS, MAX_LIST, REPLAYS, type PlannerState, type ReplayId } from '../state/planner.ts';
 import type { TabProps } from './App.tsx';
-import { MonthField, NumberField, Stat } from './fields.tsx';
+import { LineChart } from './charts.tsx';
+import { MonthField, NumberField, Select, Stat } from './fields.tsx';
+import { calendarTicks } from './ticks.ts';
+
+export const RATE_ADJUST = [
+  ['tenure', 'Tenure'],
+  ['emi', 'EMI'],
+  ['both', 'Half in each'],
+] as const;
+
+/** The last instalment settles the balance and can be a few rupees over the EMI, so it is left out. */
+export const highestEmi = (s: Schedule): Paise =>
+  Math.max(s.firstEmi, ...s.rows.slice(0, -1).map((row) => row.emi));
 
 export function ShockCard({ loan }: { loan: Loan }) {
   const shocks = rateShocks(loan, [-1, -0.5, -0.25, 0.25, 0.5, 1, 2]);
@@ -46,6 +63,120 @@ export function ShockCard({ loan }: { loan: Loan }) {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+function replayName(id: ReplayId): string {
+  const { from, to } = REPLAYS[id];
+  const { count, points } = repoMoves(REPLAYS[id]);
+  const years = [...new Set([from.slice(0, 4), to.slice(0, 4)])].join(' to ');
+  if (id === 'all') return `${years}: all ${count} changes`;
+  return `${years}: ${count} ${points > 0 ? 'rises, up' : 'cuts, down'} ${Math.abs(points)} points`;
+}
+const REPLAY_OPTIONS = (Object.keys(REPLAYS) as ReplayId[]).map(
+  (id) => [id, replayName(id)] as const,
+);
+
+export function ReplayCard(props: TabProps & { loan: Loan; options: PlanOptions }) {
+  const { state, update, loan, options } = props;
+  const { period, adjust, resetEvery } = state.replay;
+  const set = (patch: Partial<PlannerState['replay']>): void =>
+    update((s) => ({ ...s, replay: { ...s.replay, ...patch } }));
+  const { steady, replayed, rates } = useMemo(() => {
+    const rateChanges = replayRepo(loan.annualRatePct, REPLAYS[period], resetEvery, adjust);
+    const after = buildSchedule(loan, { ...options, rateChanges });
+    // A few months past the last change, so that the chart ends on the new level.
+    const shown = (rateChanges.at(-1)?.month ?? 1) + 6;
+    return {
+      steady: buildSchedule(loan, { ...options, rateChanges: [] }),
+      replayed: after,
+      rates: after.rows.slice(0, shown).map((row) => row.annualRatePct),
+    };
+  }, [loan, options, period, adjust, resetEvery]);
+
+  const top = highestEmi(replayed);
+  const rises = top > highestEmi(steady);
+  const later = replayed.months - steady.months;
+  const dearer = replayed.totalInterest - steady.totalInterest;
+  const notice = replayed.notices[0];
+  const at = (instalment: number): string => monthLabel(addMonths(loan.firstEmi, instalment - 1));
+
+  return (
+    <section className="card">
+      <h2>Replay past RBI rate changes</h2>
+      <p className="note">
+        What the RBI really did to its repo rate, repeated on this loan from your next EMI.
+        {state.rateChanges.length > 0 && ' The rate changes you entered are left out here.'}
+      </p>
+      <Select
+        label="What to replay"
+        value={period}
+        options={REPLAY_OPTIONS}
+        onChange={(id) => set({ period: id })}
+      />
+      <div className="grid2">
+        <Select<RateAdjust>
+          label="What changes"
+          value={adjust}
+          options={RATE_ADJUST}
+          onChange={(value) => set({ adjust: value })}
+        />
+        <Select
+          label="Your lender resets the rate"
+          value={resetEvery}
+          options={[
+            [3, 'Every three months'],
+            [1, 'Every month'],
+          ]}
+          onChange={(value) => set({ resetEvery: value })}
+        />
+      </div>
+      <dl className="stats" aria-live="polite">
+        <Stat
+          label={rises ? 'Highest EMI' : 'EMI after the last change'}
+          value={inr(rises ? top : (replayed.rows.at(-2)?.emi ?? replayed.firstEmi))}
+          note={`${inr(steady.firstEmi)} at the start`}
+        />
+        <Stat
+          label="Loan ends"
+          value={at(replayed.months)}
+          note={
+            later === 0
+              ? 'the same month as without the changes'
+              : `${duration(Math.abs(later))} ${later > 0 ? 'later' : 'sooner'}`
+          }
+        />
+        <Stat
+          label="Total interest"
+          value={inrShort(replayed.totalInterest)}
+          note={`${inrShort(Math.abs(dearer))} ${dearer >= 0 ? 'more' : 'less'}`}
+        />
+      </dl>
+      {notice && (
+        <p className="warn">
+          <b>A longer tenure is not enough here.</b> The loan reaches{' '}
+          {duration(Math.max(360, loan.months))}, so from {at(notice.month)} the EMI has to go up to{' '}
+          {inr(notice.emi)}.
+        </p>
+      )}
+      <h3>Your interest rate</h3>
+      <LineChart
+        label="Interest rate in each month"
+        unit="percent"
+        stepped
+        series={[{ name: 'a year', slot: 1, values: rates }]}
+        xLabel={(i) => at(i + 1)}
+        xTicks={(most) => calendarTicks(loan.firstEmi, rates.length, most)}
+      />
+      <p className="note">
+        New floating-rate home loans from banks have had to follow an outside benchmark since
+        October 2019, usually the repo rate, with a reset{' '}
+        <a href="https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11677">
+          at least every three months
+        </a>
+        . Other loans may move later or by less. This shows what has happened, not what will.
+      </p>
     </section>
   );
 }

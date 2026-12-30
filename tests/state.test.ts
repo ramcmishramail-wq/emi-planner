@@ -82,6 +82,7 @@ describe('saved and shared plans', () => {
         loan: { amount: 'lots', ratePct: 1e9, months: 12.5, firstEmi: '2027-99' },
         prepayments: [{ amount: -1, from: 5, everyMonths: 0.001 }, null],
         rateChanges: Array(5000).fill({ ratePct: 9, adjust: 'both' }),
+        replay: { period: 'constructor', adjust: 'both', resetEvery: 7 },
         goal: 'soon',
         tax: { rentedOut: 'yes', sharePct: 900, owners: [{ regime: 'old', ratePct: -4 }, 7, 8] },
         debts: { extra: Infinity, list: [{ name: 'x'.repeat(500), balance: 5, ratePct: '9' }] },
@@ -95,6 +96,7 @@ describe('saved and shared plans', () => {
     expect(bad.prepayments[0]).toMatchObject({ amount: 0, everyMonths: 0 });
     expect(bad.rateChanges).toHaveLength(12);
     expect(bad.rateChanges[0]?.adjust).toBe('both');
+    expect(bad.replay).toEqual({ period: 'rise2010', adjust: 'both', resetEvery: 3 });
     expect(bad.compare.offers).toEqual(defaults.compare.offers);
     expect(bad.goal).toBe('2036-12');
     expect(bad.tax).toMatchObject({ rentedOut: false, sharePct: 50 });

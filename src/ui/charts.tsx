@@ -6,12 +6,18 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { axisMoney, inr } from '../state/format.ts';
+import { axisMoney, inr, pct } from '../state/format.ts';
 import { valueTicks, type Tick } from './ticks.ts';
+
+/** How values are written beside the chart and in the tooltip. */
+const UNITS = {
+  money: { axis: axisMoney, value: inr },
+  percent: { axis: pct, value: pct },
+};
 
 /** Room for one label under the chart, in pixels. */
 const LABEL_WIDTH = 62;
-const PAD = { top: 12, right: 20, bottom: 26, left: 46 };
+const PAD = { top: 12, right: 28, bottom: 26, left: 46 };
 const HEIGHT = 240;
 
 export interface Series {
@@ -39,6 +45,7 @@ function useWidth() {
 interface FrameProps {
   label: string;
   series: readonly Series[];
+  unit?: keyof typeof UNITS;
   count: number;
   xLabel: (index: number) => string;
   /** Labels under the chart, given how many fit. */
@@ -57,6 +64,7 @@ interface FrameProps {
 /** Shared axes, legend, crosshair and tooltip. Arrow keys move the crosshair as the pointer does. */
 function Frame(props: FrameProps) {
   const { series, count, yTicks } = props;
+  const unit = UNITS[props.unit ?? 'money'];
   const [ref, width] = useWidth();
   const [chosen, setActive] = useState<number | null>(null);
   const active = chosen === null ? null : Math.min(chosen, count - 1);
@@ -118,7 +126,7 @@ function Frame(props: FrameProps) {
                 y2={y(t)}
               />
               <text className="tick" x={PAD.left - 6} y={y(t) + 4} textAnchor="end">
-                {axisMoney(t)}
+                {unit.axis(t)}
               </text>
             </g>
           ))}
@@ -150,7 +158,7 @@ function Frame(props: FrameProps) {
             {series.map((s) => (
               <span key={s.name} className="tiprow">
                 <i style={{ background: `var(--series-${s.slot})` }} />
-                <b>{inr(s.values[active] ?? 0)}</b> {s.name}
+                <b>{unit.value(s.values[active] ?? 0)}</b> {s.name}
               </span>
             ))}
           </div>
@@ -163,21 +171,31 @@ function Frame(props: FrameProps) {
 interface ChartProps {
   label: string;
   series: readonly Series[];
+  /** Money is drawn from zero. A percentage is drawn over its own range. */
+  unit?: keyof typeof UNITS;
   xLabel: (index: number) => string;
   /** Labels under the chart, given how many fit. */
   xTicks: (most: number) => Tick[];
 }
 
-export function LineChart({ series, ...rest }: ChartProps) {
+export function LineChart({
+  series,
+  stepped = false,
+  ...rest
+}: ChartProps & {
+  /** Hold each value until the next one, for figures that jump, such as an interest rate. */
+  stepped?: boolean;
+}) {
   const count = Math.max(2, ...series.map((s) => s.values.length));
   const all = series.flatMap((s) => s.values);
+  if (rest.unit !== 'percent') all.push(0);
   return (
     <Frame
       {...rest}
       series={series}
       count={count}
       mark="line"
-      yTicks={valueTicks(Math.min(0, ...all), Math.max(0, ...all))}
+      yTicks={valueTicks(Math.min(...all), Math.max(...all))}
       x={(i, w) => (i / (count - 1)) * w}
       indexAt={(px, w) => Math.round((px / w) * (count - 1))}
     >
@@ -185,6 +203,7 @@ export function LineChart({ series, ...rest }: ChartProps) {
         series.map((s) => {
           const color = `var(--series-${s.slot})`;
           const at = active === null ? undefined : s.values[active];
+          const point = (i: number, v: number): string => `${x(i).toFixed(1)},${y(v).toFixed(1)}`;
           return (
             <g key={s.name}>
               <polyline
@@ -193,7 +212,12 @@ export function LineChart({ series, ...rest }: ChartProps) {
                 strokeWidth={2}
                 strokeLinejoin="round"
                 strokeLinecap="round"
-                points={s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}
+                points={s.values
+                  .map(
+                    (v, i) =>
+                      (stepped && i > 0 ? `${point(i, s.values[i - 1] ?? v)} ` : '') + point(i, v),
+                  )
+                  .join(' ')}
               />
               {active !== null && at !== undefined && (
                 <circle className="dot" cx={x(active)} cy={y(at)} r={5} fill={color} />
