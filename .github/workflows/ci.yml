@@ -26,6 +26,15 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - engine: chromium
+            projects: --project=desktop --project=phone
+          - engine: webkit
+            projects: --project=safari --project=iphone
+          - engine: firefox
+            projects: --project=firefox
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,11 +42,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      # Every engine needs Chromium too. A test prints a statement with it, and then opens that.
+      - run: npx playwright install --with-deps chromium ${{ matrix.engine }}
+      - run: npx playwright test ${{ matrix.projects }}
       # The browser tests build the site. The same files are published, so what goes live was tested.
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.engine == 'chromium'
         with:
           path: dist
 

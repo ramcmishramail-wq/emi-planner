@@ -49,13 +49,14 @@ npm install
 npm run dev
 ```
 
-| Command                 | What it does                                                     |
-| ----------------------- | ---------------------------------------------------------------- |
-| `npm run build`         | Type-checks, then builds a static site into `dist/`              |
-| `npm test`              | Every test that needs no browser                                 |
-| `npm run test:coverage` | The same, with coverage limits                                   |
-| `npm run test:e2e`      | Browser tests. Run `npx playwright install chromium` once first. |
-| `npm run lint`          | ESLint                                                           |
+| Command                 | What it does                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| `npm run build`         | Type-checks, then builds a static site into `dist/`                                |
+| `npm test`              | Every test that needs no browser                                                   |
+| `npm run test:coverage` | The same, with coverage limits                                                     |
+| `npm run test:e2e`      | Browser tests. Run `npx playwright install chromium` once first.                   |
+| `npm run test:e2e:all`  | The same in the engines of Safari and Firefox too, after `npx playwright install`. |
+| `npm run lint`          | ESLint                                                                             |
 
 ## How the numbers work
 
@@ -75,7 +76,7 @@ npm run dev
 - Every figure quoted in the method document is recalculated by a test.
 - Property tests build hundreds of random loans, debts and construction plans. Each must close at zero, on time, with every row balancing.
 - The page of every tool is built from a hundred random plans. None may show a broken amount, or say that one choice beats another by ₹0.
-- Browser tests run on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tool. One checks that the page contacts no other site, and one that it opens offline.
+- Browser tests run in Chrome, Firefox and the engine of Safari, on desktop and phone sizes, in light and dark mode, with an automated accessibility scan of every tool. One checks that the page contacts no other site, and one that it opens offline.
 - Those tests also open statements as banks send them: a PDF printed on the spot with dates and descriptions broken over several lines, one locked with a password, and an Excel workbook.
 - The live site is published only after every test passes, from the same files that were tested.
 
