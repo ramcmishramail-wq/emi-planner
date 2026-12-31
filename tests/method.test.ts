@@ -9,20 +9,25 @@ import {
   compareRates,
   costPct,
   costPerRupee,
+  dayNumber,
   dayText,
   educationLoan,
   educationTax,
   emiFor,
   evaluateOffer,
   everyStart,
+  extraToStayGood,
   fixedSaves,
   flatToReducingPct,
   goldPlan,
   goldValue,
+  goLate,
   grown,
   ifPriceFalls,
   insureLoan,
   interestToday,
+  lateCharges,
+  leastToStayGood,
   MINIMUMS,
   monthlyInterest,
   monthsFor,
@@ -42,8 +47,10 @@ import {
   reserveToPark,
   returnToWait,
   shareToPark,
+  shiftMonths,
   subsidyByValue,
   subsidyPayment,
+  takeBreak,
   toPaise,
   waysToFirstEmi,
   whenBuyingWins,
@@ -61,6 +68,7 @@ import {
   type RateAdjust,
   type RateReplay,
   type RentBuyInput,
+  type Shortfall,
   type StudyWay,
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
@@ -72,6 +80,7 @@ import {
   toInsured,
   toParking,
   toRateOffers,
+  toShortfall,
   toSubsidisedLoan,
 } from '../src/state/planner.ts';
 
@@ -504,6 +513,69 @@ describe('the examples in docs/method.md', () => {
       expect(Math.abs(lower - toPaise(1_73_000))).toBeLessThan(toPaise(1_000));
       const [same, after] = saved(9.05, 'tenure');
       says(`or ${inrShort(same)} if it stays, and the loan then ends after ${duration(after)}`);
+    });
+  });
+
+  describe('an EMI that can’t be paid, which is also what the planner opens with', () => {
+    const { shortfall, charges } = toShortfall(defaultState(new Date(2026, 11, 31)).shortfall);
+    /** Days as the document writes them: "4 July 2027". */
+    const fullDay = (day: number): string =>
+      new Date(day * 864e5).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      });
+
+    it('the break, and the four ways to catch up', () => {
+      const { missing, owed, planned, ways } = takeBreak(shortfall);
+      says(`For ${duration(shortfall.short)} you can pay ${inr(shortfall.pay)} a month`);
+      says(`you have ${inr(shortfall.savings)} of savings`);
+      says(`the next EMI of ${inr(ways.once.emi)} is due on ${fullDay(shortfall.firstDue)}`);
+      says(`In the end ${inr(missing)} is missing, and you owe ${inr(owed - planned)} more`);
+      const row = (name: string, way: keyof typeof ways, pays: string): void =>
+        says(`| ${name} | ${pays} | ${ways[way]?.months} | ${inr(ways[way]?.cost ?? 0)} |`);
+      const monthly = (way: keyof typeof ways): string => `${inr(ways[way]?.emi ?? 0)} a month`;
+      row('All at once', 'once', `${inr(owed - planned)} once`);
+      row('A higher EMI for a year', 'year', monthly('year'));
+      row('A higher EMI until the loan ends', 'end', monthly('end'));
+      row('The same EMI, for longer', 'never', monthly('never'));
+    });
+
+    it('paying less without a break', () => {
+      const least = leastToStayGood(shortfall);
+      says(
+        `is 90 days late on ${fullDay(goLate(shortfall).reached.bad ?? 0)}. Paying ${inr(least)}`,
+      );
+      says(`which is ${inr(least - shortfall.pay)} more, would prevent that`);
+      says(
+        `The charges come to ${inr(lateCharges(shortfall, charges))}, at ${pct(charges.latePct)}`,
+      );
+      says(`a year and ${inr(charges.bounce)} a month`);
+    });
+
+    it('money that is back in time', () => {
+      const loan = { ...shortfall, short: 3, pay: 0, savings: 0 };
+      says(`the same loan turns bad on ${fullDay(goLate(loan).reached.bad ?? 0)}`);
+      says(`money is back on ${fullDay(shiftMonths(loan.firstDue, 3)).slice(0, -5)}`);
+      says(`One EMI of ${inr(extraToStayGood(loan) ?? 0)} on top of the usual ones`);
+    });
+
+    it('the examples of the RBI and of emicalculator.net', () => {
+      const skipped: Shortfall = {
+        principal: toPaise(50_00_000),
+        annualRatePct: 9,
+        months: 180,
+        firstDue: dayNumber(2021, 3, 31) ?? 0,
+        short: 3,
+        pay: 0,
+        savings: 0,
+      };
+      const { watched, watchedMore, bad } = goLate(skipped).reached;
+      const [first, second, third] = [watched, watchedMore, bad].map((day) => fullDay(day ?? 0));
+      expect([first, second, third].map((day) => day?.slice(-4))).toEqual(['2021', '2021', '2021']);
+      says(`late on ${first?.slice(0, -5)}, ${second?.slice(0, -5)} and ${third?.slice(0, -5)}.`);
+      says(`The planner gets ${inr(takeBreak(skipped).ways.never?.cost ?? 0)}.`);
     });
   });
 

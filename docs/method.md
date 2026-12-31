@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,200 cases: 700 random ones, and 500 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,290 cases: 750 random ones, and 540 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -16,6 +16,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Switching lender](#switching-lender)
 - [Several debts](#several-debts)
 - [Credit cards](#credit-cards)
+- [When an EMI can't be paid](#when-an-emi-cant-be-paid)
 - [Education loans](#education-loans)
 - [Gold loans](#gold-loans)
 - [Loan insurance](#loan-insurance)
@@ -201,6 +202,46 @@ It falls as the balance does, which is why it takes so long. It is never less th
 > **Example.** On a card at 42%, GST makes the cost 49.56% a year. Someone who owes ₹80,000 on it and pays only the minimum of 2% starts with ₹4,904, needs 187 months, and pays ₹1.61 lakh of interest and GST. Paying ₹4,904 every month instead takes 28 months and costs ₹55,745.
 >
 > Two banks give examples of their own. Kotak says that ₹1,000 takes 14 months, and so does the planner. Axis Bank, whose minimum is at least ₹100, says that ₹5,000 takes about 7 years. The planner makes it 85 months.
+
+## When an EMI can't be paid
+
+Money is short for a number of EMIs. Of each one you pay what you can, and your savings add the rest for as long as they last. What is still missing at the end is what you are short of.
+
+**A break.** The lender agrees to take what you can pay, and the rest of the interest joins the loan. After the break you owe more than planned: what is missing, and the interest on it. The page compares four ways to catch up:
+
+- **All at once.** You pay it on the day of the first EMI after the break. All that the break costs is that interest.
+- **A higher EMI for a year.** What you are behind is repaid like a small loan of its own, at the same rate over 12 months, next to the EMI.
+- **A higher EMI until the loan ends.** The EMI is worked out again for what you owe and the months that are left.
+- **The same EMI, for longer.** The loan runs until all of it is repaid. If that takes more than 50 years, it counts as impossible.
+
+What a break costs is all that you pay in the end, less what you would have paid without one.
+
+**Paying less without a break.** What you pay counts for the oldest EMI first. If an EMI is not paid in full, it is 30 days late 30 days after it was due. By the RBI's rules, a bank then has to class the loan as a "special mention account" (SMA-1), after 60 days as SMA-2, and after 90 days as a non-performing asset (NPA), which the planner calls bad. So are all other loans that the borrower has from this lender, until nothing is overdue any more.
+
+Once money is back, the page counts on the EMI and nothing on top, and follows the loan for another 12 EMIs. Every payment then settles an older EMI, so the loan stays as late as it was. If no more than two EMIs are missing by then, it never turns bad.
+
+**The least to pay.** The planner looks for the smallest amount a month, in whole rupees, with which no EMI gets 90 days late, by halving the range. If money is back before the loan turns bad, there is another way: paying something on top of the EMIs by that day. The planner looks for the least that is enough in the same way.
+
+**Charges.** The lender takes a yearly charge on what is overdue, by the day over 365 days, until money is back. It also takes a fixed one for every month in which it can't collect the whole EMI. Neither draws interest, because the RBI does not allow that.
+
+**A home.** The lender has to give 60 days' notice before it takes a home without a court, and 30 days' notice before it sells it. The page adds them to the day on which the loan turns bad. Those are the earliest days, because it can send its notice later.
+
+> **Example.** You owe ₹50 lakh at 8.5% for 20 years, and the next EMI of ₹43,392 is due on 5 January 2027. For 6 months you can pay ₹20,000 a month, and you have ₹50,000 of savings. That covers two EMIs. In the end ₹90,352 is missing, and you owe ₹91,282 more than planned.
+>
+> | After the break                  |         You pay | Months | It costs you |
+> | -------------------------------- | --------------: | -----: | -----------: |
+> | All at once                      |    ₹91,282 once |    240 |         ₹930 |
+> | A higher EMI for a year          | ₹51,354 a month |    240 |       ₹5,187 |
+> | A higher EMI until the loan ends | ₹44,192 a month |    240 |      ₹96,823 |
+> | The same EMI, for longer         | ₹43,392 a month |    252 |    ₹4,07,003 |
+>
+> Without a break, the EMI of 5 April is 90 days late on 4 July 2027. Paying ₹20,595 a month, which is ₹595 more, would prevent that. The charges come to ₹2,920, at 5% a year and ₹500 a month.
+>
+> If you can pay nothing for 3 months and have no savings, the same loan turns bad on 3 June 2027. But money is back on 5 April. One EMI of ₹43,392 on top of the usual ones, paid by 3 June, is then enough.
+>
+> The RBI gives [an example of its own](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13146) in paragraph 31. An EMI that was due on 31 March 2021 is 30, 60 and 90 days late on 30 April, 30 May and 29 June. The planner gets the same days.
+>
+> In 2020 the RBI let everyone skip EMIs for some months. [emicalculator.net](https://emicalculator.net/emi-moratorium-math/) worked out what three of them cost on ₹50 lakh at 9% over 15 years, if the EMI stays: ₹4,51,335. The planner gets ₹4,51,334.
 
 ## Education loans
 

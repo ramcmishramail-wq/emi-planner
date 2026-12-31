@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { isMonth } from '../src/engine/index.ts';
+import { emiFor, isMonth } from '../src/engine/index.ts';
 import { defaultState, planOf, sanitize, type PlannerState } from '../src/state/planner.ts';
 import { VIEWS } from '../src/ui/App.tsx';
 import { TOOL_IDS } from '../src/ui/Tools.tsx';
@@ -33,6 +33,10 @@ const WORDS = [
     'sixty',
     'half',
     'My card',
+    'vehicle',
+    'nothing',
+    'year',
+    'never',
   ],
 ];
 const round = (x: number): number => Math.round(x * 100) / 100;
@@ -225,5 +229,119 @@ describe('debts that the payments don’t clear', () => {
     const card = { ...loan, card: true, minimum: 5 as const };
     expect(words([card])).toMatch(/It comes to ₹[\d,]+ this month, and less as the debt shrinks/);
     expect(words([loan, { ...card, balance: 0 }])).not.toContain('It comes to');
+  });
+});
+
+describe('when an EMI can’t be paid', () => {
+  // In most random plans the EMI is either no problem or far out of reach.
+  const { shortfall } = defaults;
+  const short = fc.record({
+    security: fc.constantFrom('home' as const, 'vehicle' as const, 'nothing' as const),
+    amount: fc.oneof(fc.integer({ min: 1_000, max: 1_00_00_000 }), fc.constant(1_00_000)),
+    ratePct: fc.oneof(
+      fc.integer({ min: 0, max: 36_00 }).map((x) => x / 100),
+      fc.constantFrom(0, 0.01, 60),
+    ),
+    months: fc.oneof(fc.integer({ min: 1, max: 24 }), fc.integer({ min: 1, max: 480 })),
+    from: fc.constantFrom('2026-11', '2027-01', '2027-08', '2028-02'),
+    dueDay: fc.integer({ min: 1, max: 28 }),
+    short: fc.integer({ min: 1, max: 24 }),
+    /** Of the EMI, and of what is missing, to a few paise. */
+    share: fc.oneof(fc.constantFrom(0, 1), fc.double({ min: 0, max: 1.05, noNaN: true })),
+    saved: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 1.2, noNaN: true })),
+    catchUp: fc.constantFrom('once' as const, 'year' as const, 'end' as const, 'never' as const),
+    latePct: fc.constantFrom(0, 5, 18, 36),
+    bounce: fc.constantFrom(0, 250, 500, 1_000),
+  });
+  const words = (patch: Partial<PlannerState['shortfall']>): string =>
+    wordsOf('cant-pay', { ...defaults, shortfall: { ...shortfall, ...patch } });
+
+  it(
+    'makes sense however much is missing',
+    async () => {
+      await fc.assert(
+        fc.property(short, ({ share, saved, ...loan }) => {
+          const principal = loan.amount * 100;
+          const emi = emiFor(principal, loan.ratePct, loan.months) / 100;
+          const pay = round(share * emi);
+          const savings = round(saved * (emi - pay) * loan.short);
+          const text = words({ ...loan, pay, savings: Math.max(0, savings) });
+          expect(text).toMatch(/You are short of (?:₹[\d,]+ in \d|Nothing because)/);
+          expect(text).not.toMatch(BROKEN);
+          expect(text).not.toMatch(NO_DIFFERENCE);
+          expect(text).not.toMatch(/₹0 (?:a month more|behind|in|on)/);
+          // A lower EMI that makes the loan no longer.
+          expect(text).not.toMatch(/would take (\d[^.]*?) in place of \1\./);
+        }),
+        { numRuns: 3 * numRuns },
+      );
+    },
+    150 * numRuns,
+  );
+
+  it('says when the loan turns bad, and what would stop that', () => {
+    const text = words({});
+    expect(text).toContain('You are short of ₹90,352 in 6 months, after what you can pay and your');
+    expect(text).toContain('You fall short on 5 Mar 2027 Your savings cover the 2 EMIs before it');
+    expect(text).toContain('A break costs you ₹5,187 if you catch up in a year');
+    expect(text).toContain('The loan turns bad 4 Jul 2027 if you just pay less');
+    expect(text).toContain('What would avoid that ₹20,595 a month, ₹595 more than you can pay');
+    expect(text).toContain('₹595 a month more would keep the loan from turning bad.');
+    // Typed with paise, the least is less than a rupee away.
+    expect(words({ pay: 20_594.6 })).toContain('₹1 a month more would keep');
+  });
+
+  it('says what to pay on top if money is back in time', () => {
+    const text = words({ short: 3, pay: 0, savings: 0 });
+    expect(text).toContain(
+      'So would ₹43,392 on top of your EMIs once money is back, if you pay it by 3 Jun 2027.',
+    );
+    expect(text).toMatch(/5 Apr 2027 Money is back\..*3 Jun 2027 An EMI is 90 days late/);
+    expect(words({})).not.toContain('So would');
+    expect(words({})).toMatch(/4 Jul 2027 An EMI is 90 days late.*5 Jul 2027 Money is back\./);
+  });
+
+  it('warns of the break where paying late is no worse', () => {
+    const text = words({ savings: 1_00_000 });
+    expect(text).toContain('The loan turns bad Never because no EMI gets 90 days late');
+    expect(text).toContain('it can make the loan count as bad at once. Talk to your lender before');
+    expect(text).not.toContain('To avoid that');
+    expect(text).not.toContain('NPA');
+  });
+
+  it('has nothing to ask for if savings fill the gap, or the EMI is no problem', () => {
+    const covered = words({ savings: 5_00_000 });
+    expect(covered).toContain('Nothing because your savings fill the gap');
+    expect(covered).toContain('Savings left after it ₹3,59,648 of ₹5,00,000');
+    expect(covered).toContain('They could fill the gap for 1 year 9 months in all');
+    expect(covered).not.toContain('Dear Sir');
+    expect(words({ pay: 45_000 })).toContain('because you can still pay your EMI of ₹43,392');
+    expect(words({ months: 3, savings: 1_00_00_000 })).toContain('3 months until the loan ends');
+  });
+
+  it('says what the lender can take, and from when', () => {
+    expect(words({})).toMatch(/2 Sep 2027 The earliest day on which the lender can take the home/);
+    expect(words({})).toMatch(/2 Oct 2027 The earliest day on which it can sell the home/);
+    // It needs a court for a loan this small.
+    expect(words({ amount: 1_00_000, months: 12, pay: 0, savings: 0 })).not.toContain('earliest');
+    expect(words({ security: 'vehicle' })).toContain('How a lender can take a vehicle');
+    expect(words({ security: 'vehicle' })).not.toContain('earliest');
+    expect(words({ security: 'nothing' })).toContain('can’t take your things without a court');
+  });
+
+  it('counts interest and charges only where there are any', () => {
+    expect(words({})).toContain('₹3,850 for that: ₹930 of interest and ₹2,920 of charges. An');
+    expect(words({ latePct: 0, bounce: 0 })).toContain('You also owe ₹930 of interest for that.');
+    const free = { ratePct: 0, pay: 5_000, savings: 0 };
+    expect(words(free)).toMatch(/You also owe ₹[\d,]+ of charges. An agreed break has none/);
+    expect(words({ ...free, latePct: 0, bounce: 0 })).not.toContain('You also owe');
+  });
+
+  it('says whether paying less for good would be a way out', () => {
+    expect(words({})).toContain('no way out, because the interest alone is ₹35,417 a month');
+    expect(words({ pay: 40_000, savings: 0 })).toMatch(
+      /would take 25 years 7 months in place of 20 years\./,
+    );
+    expect(words({ pay: 43_391.5, savings: 0 })).not.toContain('for good');
   });
 });

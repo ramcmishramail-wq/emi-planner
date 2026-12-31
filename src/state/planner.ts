@@ -1,6 +1,7 @@
 import {
   addMonths,
   announcedRates,
+  dayNumber,
   emiFor,
   equalReleases,
   FINENESS,
@@ -18,6 +19,7 @@ import {
   type Adjust,
   type AgreedRate,
   type Carats,
+  type CatchUp,
   type Charged,
   type ConstructionLoan,
   type Debt,
@@ -26,6 +28,7 @@ import {
   type GoldTerms,
   type GoldWay,
   type InsuredLoan,
+  type LateCharges,
   type Loan,
   type MinimumId,
   type Paise,
@@ -36,6 +39,7 @@ import {
   type RateOffers,
   type RefundRule,
   type RepoPeriod,
+  type Shortfall,
   type SubsidisedLoan,
   type SubsidyClaim,
   type TaxHome,
@@ -213,6 +217,27 @@ export interface PlannerState extends LoanPlan {
     /** What the user means to prepay every year. */
     yearly: number;
   };
+  shortfall: {
+    /** What the lender can take if the loan is not repaid. */
+    security: Security;
+    amount: number;
+    ratePct: number;
+    /** EMIs left. */
+    months: number;
+    /** Month of the first EMI for which money is short, and the day of the month it is due. */
+    from: string;
+    dueDay: number;
+    /** For how many EMIs. */
+    short: number;
+    /** What can be paid a month meanwhile. */
+    pay: number;
+    savings: number;
+    /** How the user means to catch up after a break. */
+    catchUp: CatchUp;
+    /** What the lender takes a year on what is overdue, and for every EMI that bounces. */
+    latePct: number;
+    bounce: number;
+  };
   afford: {
     income: number;
     existingEmis: number;
@@ -238,6 +263,8 @@ export interface PlannerState extends LoanPlan {
     gainsTaxPct: number;
   };
 }
+
+export type Security = 'home' | 'vehicle' | 'nothing';
 
 export interface OwnerState {
   regime: 'old' | 'new';
@@ -309,6 +336,8 @@ export const LIMITS = {
   goldLimitPct: { min: 10, max: 85 },
   area: { min: 1, max: 10_000 },
   firstWith: { min: 1, max: 24 },
+  dueDay: { min: 1, max: 28 },
+  short: { min: 1, max: 24 },
 } as const;
 
 export const MAX_LIST = 12;
@@ -475,6 +504,20 @@ export function defaultState(today: Date): PlannerState {
       firstWith: 6,
       adjust: 'emi',
       yearly: 0,
+    },
+    shortfall: {
+      security: 'home',
+      amount: 50_00_000,
+      ratePct: 8.5,
+      months: 240,
+      from: firstEmi,
+      dueDay: 5,
+      short: 6,
+      pay: 20_000,
+      savings: 50_000,
+      catchUp: 'year',
+      latePct: 5,
+      bounce: 500,
     },
     afford: {
       income: 1_20_000,
@@ -670,6 +713,24 @@ function sanitizeSubsidy(u: Bag, d: PlannerState['subsidy']): PlannerState['subs
   };
 }
 
+function sanitizeShortfall(x: Bag, d: PlannerState['shortfall']): PlannerState['shortfall'] {
+  return {
+    security: x.security === 'vehicle' || x.security === 'nothing' ? x.security : d.security,
+    amount: num(x.amount, LIMITS.amount, d.amount),
+    ratePct: num(x.ratePct, LIMITS.rate, d.ratePct),
+    months: int(x.months, LIMITS.months, d.months),
+    from: month(x.from, d.from),
+    dueDay: int(x.dueDay, LIMITS.dueDay, d.dueDay),
+    short: int(x.short, LIMITS.short, d.short),
+    pay: num(x.pay, LIMITS.money, d.pay),
+    savings: num(x.savings, LIMITS.money, d.savings),
+    catchUp:
+      x.catchUp === 'once' || x.catchUp === 'end' || x.catchUp === 'never' ? x.catchUp : d.catchUp,
+    latePct: num(x.latePct, LIMITS.rate, d.latePct),
+    bounce: num(x.bounce, LIMITS.money, d.bounce),
+  };
+}
+
 /**
  * Rebuilds a state from untrusted data: a shared link, or storage written by an
  * older version. Any field that is missing or out of range falls back to its default.
@@ -775,6 +836,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     overdraft: sanitizeOverdraft(bag(s.overdraft), d.overdraft),
     subsidy: sanitizeSubsidy(bag(s.subsidy), d.subsidy),
+    shortfall: sanitizeShortfall(bag(s.shortfall), d.shortfall),
     afford: {
       income: num(afford.income, LIMITS.money, d.afford.income),
       existingEmis: num(afford.existingEmis, LIMITS.money, d.afford.existingEmis),
@@ -1027,6 +1089,25 @@ export const toSubsidisedLoan = (u: PlannerState['subsidy']): SubsidisedLoan => 
   firstWith: u.firstWith,
   yearly: toPaise(u.yearly),
 });
+
+export function toShortfall(x: PlannerState['shortfall']): {
+  shortfall: Shortfall;
+  charges: LateCharges;
+} {
+  const [year = 0, month = 0] = x.from.split('-').map(Number);
+  return {
+    shortfall: {
+      principal: toPaise(x.amount),
+      annualRatePct: x.ratePct,
+      months: x.months,
+      firstDue: dayNumber(year, month, x.dueDay) ?? 0,
+      short: Math.min(x.short, x.months),
+      pay: toPaise(x.pay),
+      savings: toPaise(x.savings),
+    },
+    charges: { latePct: x.latePct, bounce: toPaise(x.bounce) },
+  };
+}
 
 export function toTax(
   tax: PlannerState['tax'],

@@ -6,6 +6,7 @@ const TOOLS = [
   'Check statement',
   'Switch lender',
   'Clear debts',
+  'Can’t pay an EMI',
   'Compare loans',
   'No-cost EMI',
   'Education loan',
@@ -583,6 +584,52 @@ test('paying only the minimum on a card is shown to take years', async ({ page }
   await expect(card).toContainText('49.56% a year with GST');
   await card.getByLabel('What it is').selectOption('Loan');
   await expect(closing).toHaveText('2 yr 1 mo');
+});
+
+test('a time with less money shows what a break costs, and what to ask for', async ({
+  page,
+  context,
+}) => {
+  await goTo(page, 'Can’t pay an EMI');
+  await page.getByLabel('It starts with the EMI of', { exact: true }).selectOption('Jan');
+  const year = await page.getByLabel('It starts with the EMI of: year').inputValue();
+  await expect(result(page)).toContainText('You are short of₹90,352in 6 months');
+  await expect(result(page)).toContainText(`You fall short on5 Mar ${year}`);
+  await expect(result(page)).toContainText('A break costs you₹5,187if you catch up in a year');
+  const ways = page.getByRole('region', { name: 'Ways to catch up' });
+  await expect(ways.getByRole('row', { name: /^The same EMI/ })).toHaveText(
+    'The same EMI, for longer₹43,392 a month21 yr₹4.07 lakh',
+  );
+
+  // The message asks for the way that was chosen.
+  await page
+    .getByLabel('How you will catch up after a break')
+    .selectOption('The same EMI, for longer');
+  await expect(result(page)).toContainText('₹4.07\u00a0lakhif the loan runs longer for it');
+  await allowPasting(context);
+  await page.getByRole('button', { name: 'Copy message' }).click();
+  await expect(page.getByText('Copied')).toBeVisible();
+  const message = await page.evaluate(() => navigator.clipboard.readText());
+  expect(message).toContain(`From 5 Jan ${year} I will have less money for 6\u00a0months`);
+  expect(message).toContain('until the loan is repaid, 1\u00a0year later than planned');
+});
+
+test('paying enough keeps the loan from turning bad', async ({ page }) => {
+  await goTo(page, 'Can’t pay an EMI');
+  await page.getByLabel('It starts with the EMI of', { exact: true }).selectOption('Jan');
+  const year = await page.getByLabel('It starts with the EMI of: year').inputValue();
+  await expect(result(page)).toContainText(`The loan turns bad4 Jul ${year}`);
+  await expect(result(page)).toContainText('What would avoid that₹20,595a month');
+  await expect(page.getByText('The earliest day on which it can sell the home.')).toBeVisible();
+
+  await page.getByLabel('What you can still pay a month').fill('20595');
+  await expect(result(page)).toContainText('The loan turns badNever');
+  await expect(page.getByText('The earliest day on which it can sell the home.')).toBeHidden();
+
+  // If savings fill the gap, there is nothing to ask for.
+  await page.getByLabel('Savings you can use for it').fill('2 lakh');
+  await expect(result(page)).toContainText('Nothingbecause your savings fill the gap');
+  await expect(page.getByRole('heading', { name: 'Message to your lender' })).toBeHidden();
 });
 
 test('an education loan shows what it grows to, and how to owe less', async ({ page }) => {

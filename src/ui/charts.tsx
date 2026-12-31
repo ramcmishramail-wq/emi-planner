@@ -13,6 +13,7 @@ import { valueTicks, type Tick } from './ticks.ts';
 const UNITS = {
   money: { axis: axisMoney, value: inr },
   percent: { axis: pct, value: pct },
+  days: { axis: String, value: (days: number) => `${days} day${days === 1 ? '' : 's'}` },
 };
 
 /** Room for one label under the chart, in pixels. */

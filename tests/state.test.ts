@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { buildSchedule } from '../src/engine/index.ts';
+import { buildSchedule, dayText } from '../src/engine/index.ts';
 import {
   axisMoney,
   describePlan,
@@ -11,6 +11,7 @@ import {
   monthLabel,
   parseAmount,
 } from '../src/state/format.ts';
+import { letterForBreak } from '../src/state/letter.ts';
 import {
   decodeState,
   defaultState,
@@ -28,6 +29,7 @@ import {
   toInsured,
   toParking,
   toRateOffers,
+  toShortfall,
   toSubsidisedLoan,
   toSubsidyClaim,
   toTax,
@@ -461,6 +463,104 @@ describe('the PMAY subsidy', () => {
       yearly: null,
     };
     expect(sanitize({ subsidy: broken }, defaults).subsidy).toEqual(defaults.subsidy);
+  });
+});
+
+describe('a time with less money', () => {
+  it('becomes paise and days, and lasts no longer than the loan', () => {
+    const { shortfall, charges } = toShortfall({ ...defaults.shortfall, pay: 7_500.5, months: 4 });
+    expect({ ...shortfall, firstDue: dayText(shortfall.firstDue) }).toEqual({
+      principal: 50_00_000_00,
+      annualRatePct: 8.5,
+      months: 4,
+      firstDue: `${defaults.shortfall.from}-05`,
+      short: 4,
+      pay: 7_500_50,
+      savings: 50_000_00,
+    });
+    expect(charges).toEqual({ latePct: 5, bounce: 500_00 });
+  });
+
+  it('starts next month, like the loan that the planner opens with', () => {
+    expect(defaults.shortfall.from).toBe(defaults.loan.firstEmi);
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine: PlannerState['shortfall'] = {
+      ...defaults.shortfall,
+      security: 'vehicle',
+      from: '2027-11',
+      dueDay: 28,
+      short: 24,
+      catchUp: 'never',
+    };
+    const link = encodeState({ ...defaults, shortfall: mine });
+    expect(decodeState(link, defaults)?.shortfall).toEqual(mine);
+    const broken = {
+      security: 'gold',
+      amount: 999,
+      ratePct: 61,
+      months: 0,
+      from: '2027-13',
+      dueDay: 29,
+      short: 25,
+      pay: -1,
+      savings: '50,000',
+      catchUp: 'soon',
+      latePct: null,
+      bounce: -500,
+    };
+    expect(sanitize({ shortfall: broken }, defaults).shortfall).toEqual(defaults.shortfall);
+  });
+});
+
+describe('the message that asks for a break', () => {
+  const letter = (patch: Partial<PlannerState['shortfall']>): string => {
+    const mine = { ...defaults.shortfall, ...patch };
+    return letterForBreak(toShortfall(mine).shortfall, mine.catchUp);
+  };
+
+  it('says what can be paid of every EMI', () => {
+    expect(letter({})).toContain('My EMI is ₹43,392. From 5 Jan 2027 I will have less money for 6');
+    expect(letter({})).toContain(
+      'I can pay it in full until 5 Feb 2027. On 5 Mar 2027 I can pay ₹23,216, and after that ₹20,000 a month until 5 Jun 2027.',
+    );
+    expect(letter({ savings: 0 })).toContain('From 5 Jan 2027 to 5 Jun 2027 I can pay ₹20,000 a');
+    expect(letter({ savings: 0, short: 1 })).toContain('On 5 Jan 2027 I can pay ₹20,000.');
+    expect(letter({ savings: 10_000, pay: 0 })).toContain(
+      'On 5 Jan 2027 I can pay ₹10,000, and after that nothing until 5 Jun 2027.',
+    );
+    const nothing = letter({ savings: 0, pay: 0 });
+    expect(nothing).toContain('From 5 Jan 2027 to 5 Jun 2027 I can pay nothing.');
+    expect(nothing).toContain('1. let me skip these EMIs, and stop the auto-debit');
+    expect(letter({})).toContain('1. take these smaller amounts in place of the EMI, and stop');
+  });
+
+  it('says how the borrower means to catch up', () => {
+    const second = (patch: Partial<PlannerState['shortfall']>): string =>
+      letter(patch).split('\n')[9] ?? '';
+    expect(second({ catchUp: 'once' })).toBe(
+      '2. let me pay the ₹91,282 that I am then behind, with its interest, on 5 Jul 2027,',
+    );
+    expect(second({ catchUp: 'year' })).toBe(
+      '2. let me catch up after that with an EMI of ₹51,354 for 12 months,',
+    );
+    expect(second({ catchUp: 'end' })).toBe(
+      '2. raise the EMI to ₹44,192 after that, so that the loan still ends on time,',
+    );
+    expect(second({ catchUp: 'never' })).toBe(
+      '2. keep the EMI as it is after that, until the loan is repaid, 1\u00a0year later than planned,',
+    );
+    // The rest fits into the last EMI, which would have been smaller.
+    expect(
+      second({ catchUp: 'never', amount: 10_000, months: 9, pay: 1_150, short: 1, savings: 0 }),
+    ).toBe('2. keep the EMI as it is after that, until the loan is repaid,');
+    // There is no later EMI to raise when the loan would be over.
+    expect(second({ catchUp: 'end', months: 6 })).toContain('that I am then behind');
+  });
+
+  it('has nothing to say about payments if none is missing', () => {
+    expect(letter({ savings: 5_00_000 })).not.toContain('I can pay');
   });
 });
 

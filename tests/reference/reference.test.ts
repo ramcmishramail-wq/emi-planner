@@ -10,6 +10,8 @@ import {
   checkInterest,
   constructionLoan,
   costPerRupee,
+  dayNumber,
+  dayText,
   educationTax,
   emiFor,
   equalReleases,
@@ -18,10 +20,14 @@ import {
   compareRates,
   evaluateTransfer,
   everyStart,
+  extraToStayGood,
+  goLate,
   goldPlan,
   goldValue,
   ifPriceFalls,
   insureLoan,
+  lateCharges,
+  leastToStayGood,
   monthClear,
   meetsRule,
   monthsFor,
@@ -43,6 +49,7 @@ import {
   SUBSIDY_RULES,
   subsidyByValue,
   subsidyPayment,
+  takeBreak,
   taxByYear,
   waysToFirstEmi,
   winsFrom,
@@ -332,6 +339,33 @@ describe('the engine agrees with a separate implementation', () => {
       expect(Math.abs((start?.saves ?? NaN) - Number(saves))).toBeLessThanOrEqual(2);
       expect(start?.repoPct).toBe(repoPct);
     }
+  });
+
+  it.each(reference.shortfalls.map((c, i) => [i, c] as const))('shortfall %i', (_, c) => {
+    const { input, expect: want } = c;
+    const [year = 0, month = 0, day = 0] = input.first.split('-').map(Number);
+    const shortfall = {
+      principal: input.principal,
+      annualRatePct: input.rate,
+      months: input.months,
+      firstDue: dayNumber(year, month, day) ?? 0,
+      short: input.short,
+      pay: input.pay,
+      savings: input.savings,
+    };
+    const { ways, ...rest } = takeBreak(shortfall);
+    const { reached, ages } = goLate(shortfall);
+    expect({
+      ...rest,
+      ways: Object.fromEntries(
+        Object.entries(ways).map(([name, way]) => [name, way && [way.emi, way.months, way.cost]]),
+      ),
+      reached: [reached.watched, reached.watchedMore, reached.bad].map((x) => x && dayText(x)),
+      ages: ages.map(({ late }) => late),
+      charges: lateCharges(shortfall, input),
+      least: leastToStayGood(shortfall),
+      extra: extraToStayGood(shortfall),
+    }).toEqual(want);
   });
 
   it.each(reference.subsidies.map((c, i) => [i, c] as const))('subsidy %i', (_, c) => {

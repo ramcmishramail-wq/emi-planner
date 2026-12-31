@@ -157,6 +157,12 @@ header :focus-visible,
   background: rgb(255 255 255 / 0.18);
   font-weight: 650;
 }
+@media (max-width: 959px) {
+  /* The name of the open tool is bold, and the longest ones would take a second line. */
+  .tabs a {
+    font-size: 0.9375rem;
+  }
+}
 .skip {
   position: absolute;
   z-index: 2;
@@ -511,6 +517,20 @@ button:disabled {
 .ledger .lead {
   font-weight: 650;
   font-size: 1.125rem;
+}
+.dates > div {
+  display: grid;
+  grid-template-columns: 6.25rem 1fr;
+  gap: 12px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.dates dt {
+  font-weight: 650;
+}
+.unbroken {
+  white-space: nowrap;
 }
 
 .scroll {

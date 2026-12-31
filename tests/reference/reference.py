@@ -764,6 +764,109 @@ def subsidy(case):
     }
 
 
+def shortfall(case):
+    """A time without enough money for the EMIs: what a break costs, and when the loan turns bad."""
+    principal, rate, short = case["principal"], case["rate"], case["short"]
+    first = date.fromisoformat(case["first"])
+    due, owing = repay(principal, rate, case["months"])
+    emi = due[0]
+    planned = owing[short - 1] if short <= len(owing) else 0
+
+    def pays(income):
+        """What is paid of each of these EMIs. Savings top up the income until they are gone."""
+        purse, missing, paid = case["savings"], 0, []
+        for month in range(short):
+            wanted = missing + (due[month] if month < len(due) else 0)
+            earned = min(income, wanted)
+            saved = min(purse, wanted - earned)
+            purse -= saved
+            paid.append(earned + saved)
+            missing = wanted - earned - saved
+        return paid, missing
+
+    paid, missing = pays(case["pay"])
+    owed = principal
+    for amount in paid:
+        owed += paise(owed * monthly(rate)) - amount
+    behind = owed - planned
+
+    def whole(months, instalments=None):
+        """The rest of the loan in one piece, over so many months."""
+        if not owed or months is None or not 1 <= months <= 600:
+            return None
+        after, _ = repay(owed, rate, months, instalments)
+        return [after[0], short + len(after), sum(paid) + sum(after) - sum(due)]
+
+    ways = {
+        "once": [emi, max(case["months"], short), behind - missing],
+        "year": None,
+        "end": whole(case["months"] - short),
+        "never": whole(months_needed(owed, rate, emi) if owed else None, emi),
+    }
+    if behind:
+        extra, _ = repay(behind, rate, 12)
+        ways["year"] = [
+            extra[0] + (emi if planned else 0),
+            max(case["months"], short + len(extra)),
+            sum(extra) - missing,
+        ]
+
+    def walk(income, extra=0):
+        """Goes through the days one by one. What is paid goes to the oldest EMI first."""
+        paid, _ = pays(income)
+        unpaid, reached, ages, fees = [], {}, [], Fraction(0)
+        back = months_later(first, short)
+        day, month = first, 0
+        while month <= short + 14:
+            if day == months_later(first, month):
+                if month < short + 12:
+                    ages.append((day - unpaid[0][0]).days if unpaid else 0)
+                    if month < len(due):
+                        unpaid.append([day, due[month]])
+                money = paid[month] if month < short else emi + (extra if month == short else 0)
+                if month < short and month < len(due) and money < due[month]:
+                    fees += case["bounce"]
+                while money and unpaid:
+                    part = min(money, unpaid[0][1])
+                    money -= part
+                    unpaid[0][1] -= part
+                    if not unpaid[0][1]:
+                        unpaid.pop(0)
+                month += 1
+            if unpaid:
+                for days in (30, 60, 90):
+                    if (day - unpaid[0][0]).days >= days:
+                        reached.setdefault(days, day.isoformat())
+                if day < back:
+                    fees += sum(left for _, left in unpaid) * exact(case["latePct"]) / 36_500
+            day += timedelta(1)
+        return [reached.get(days) for days in (30, 60, 90)], ages, paise(fees)
+
+    def lowest(amount, stays_good):
+        """Lowers an amount in smaller and smaller steps, for as long as the loan stays good."""
+        if not stays_good(amount):
+            return None
+        for step in (10**k for k in range(11, 1, -1)):
+            while amount >= step and stays_good(amount - step):
+                amount -= step
+        return amount
+
+    reached, ages, charges = walk(case["pay"])
+    least = lowest(rupee_up(emi), lambda pay: walk(pay)[0][2] is None)
+    extra = lowest(rupee_up(missing), lambda top: walk(case["pay"], top)[0][2] is None)
+    return {
+        "missing": missing,
+        "owed": owed,
+        "planned": planned,
+        "ways": ways,
+        "reached": reached,
+        "ages": ages,
+        "charges": charges,
+        "least": least,
+        "extra": extra,
+    }
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -1972,6 +2075,87 @@ def subsidised_loans(rng):
         yield "subsidies", {**usual, **change}
 
 
+def short_of_money(rng):
+    """Loans whose EMIs can't be paid in full for a while: 50 random, 40 unusual."""
+    for _ in range(50):
+        principal = rng.randrange(50_000, 1_00_00_000) * 100
+        rate, months = rng.randrange(6 * 20, 24 * 20) / 20, rng.randrange(12, 361)
+        emi = instalment(principal, rate, months)
+        yield "shortfalls", {
+            "principal": principal,
+            "rate": rate,
+            "months": months,
+            "first": (date(2026, 1, 1) + timedelta(rng.randrange(2000))).isoformat(),
+            "short": rng.randrange(1, 25),
+            "pay": rng.choice([0, rng.randrange(0, emi), rng.randrange(0, emi)]),
+            "savings": rng.choice([0, rng.randrange(0, 6 * emi)]),
+            "latePct": rng.randrange(0, 36 * 4) / 4,
+            "bounce": rng.randrange(0, 1_000) * 100,
+        }
+    emi = 43_392_00
+    usual = {
+        "principal": 50 * LAKH,
+        "rate": 8.5,
+        "months": 240,
+        "first": "2027-01-05",
+        "short": 6,
+        "pay": 20_000_00,
+        "savings": 50_000_00,
+        "latePct": 5,
+        "bounce": 500_00,
+    }
+    nothing = {"pay": 0, "savings": 0}
+    for change in [
+        {},
+        nothing,
+        {**nothing, "short": 1},
+        {**nothing, "short": 24},
+        # Exactly two EMIs missing, and a paisa more or less.
+        {**nothing, "short": 2},
+        {**nothing, "short": 3, "savings": emi},
+        {**nothing, "short": 3, "savings": emi - 1},
+        {**nothing, "short": 3, "savings": emi + 1},
+        # Nothing missing: enough income, enough savings, or just enough of both.
+        {"pay": emi},
+        {"pay": 60_000_00, "savings": 0},
+        {"savings": 10 * LAKH},
+        {"savings": 6 * (emi - 20_000_00)},
+        {"pay": emi - 1, "savings": 0},
+        # The ends of months, and a leap year.
+        {**nothing, "first": "2026-12-31"},
+        {**nothing, "first": "2027-01-30"},
+        {**nothing, "first": "2028-02-29"},
+        {"first": "2027-11-30", "short": 9},
+        # Loans that end while money is short, or soon after.
+        {"months": 1, "principal": 10_000_00, "short": 1, **nothing},
+        {"months": 4, "principal": LAKH, "short": 6, **nothing},
+        {"months": 4, "principal": LAKH, "short": 6, "pay": 10_000_00, "savings": 0},
+        {"months": 3, "principal": LAKH, "short": 24, "pay": 5_000_00, "savings": 0},
+        {"months": 7, "principal": LAKH, "short": 6, **nothing},
+        {"months": 18, "short": 6},
+        # No interest, a lot of it, and an EMI that then never repays the loan.
+        {"rate": 0, **nothing},
+        {"rate": 0.01, "principal": 1_000_00},
+        {"rate": 36, "months": 36, "principal": 3 * LAKH, "pay": 5_000_00, "savings": 0},
+        {"rate": 15, "months": 480, **nothing},
+        {"principal": 10**11, "months": 360, "pay": 10 * LAKH, "savings": 100 * LAKH},
+        {"latePct": 0, "bounce": 0},
+        {"latePct": 36.5, "bounce": 1_180_00, **nothing},
+        # Money is back before the loan turns bad, so there is still something to pay on top.
+        {**nothing, "short": 3},
+        {**nothing, "short": 3, "first": "2027-12-05"},
+        {**nothing, "short": 3, "first": "2026-12-31"},
+        {**nothing, "short": 3, "first": "2028-01-31"},
+        {**nothing, "short": 3, "months": 5, "principal": LAKH},
+        {"savings": 0, "short": 5},
+        {"savings": 0, "short": 6, "pay": emi // 2},
+        {"savings": 0, "short": 10, "pay": 30_000_00},
+        {**nothing, "short": 3, "principal": 3 * LAKH, "rate": 14, "months": 36},
+        {"savings": 0, "short": 4, "pay": 3_000_00, "principal": 3 * LAKH, "rate": 14, "months": 36},
+    ]:
+        yield "shortfalls", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -2021,6 +2205,7 @@ SOLVE = {
     "insurances": insurance,
     "fixedRates": fixed_or_floating,
     "subsidies": subsidy,
+    "shortfalls": shortfall,
 }
 
 
@@ -2038,6 +2223,7 @@ def cases():
         insured_loans(rng),
         fixed_rates(rng),
         subsidised_loans(rng),
+        short_of_money(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out

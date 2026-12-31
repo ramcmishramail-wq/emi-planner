@@ -4,6 +4,7 @@ import { usePlanner, type Update } from '../state/usePlanner.ts';
 import type { PlannerState } from '../state/planner.ts';
 import { useTool } from '../state/useTool.ts';
 import { AffordTab } from './AffordTab.tsx';
+import { CantPayTab } from './CantPayTab.tsx';
 import { CompareTab } from './CompareTab.tsx';
 import { ConstructionTab } from './ConstructionTab.tsx';
 import { DebtsTab } from './DebtsTab.tsx';
@@ -39,6 +40,7 @@ export const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   check: StatementTab,
   switch: TransferTab,
   debts: DebtsTab,
+  'cant-pay': CantPayTab,
   compare: CompareTab,
   'no-cost': NoCostTab,
   education: EducationTab,

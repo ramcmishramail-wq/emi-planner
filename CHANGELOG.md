@@ -1,5 +1,18 @@
 # Changes
 
+## 2.5.0
+
+### Added
+
+- Can't pay an EMI: for the loss of a job, or any other time with less money. With the figures it opens with, you can pay ₹20,000 of an EMI of ₹43,392 for 6 months. You are then short of ₹90,352, and an agreed break costs you ₹5,187 if you catch up within a year.
+- It shows what a break costs for four ways to catch up, and on which days the loan turns late and then bad without one. It finds the least you have to pay to prevent that: ₹595 more a month in the same example. If money is back in time, it says what to pay on top, and by when.
+- It writes the message that asks your lender for a break.
+- It lists what to do first, how a lender can take a home or a vehicle, and what recovery agents may not do under the RBI's rules that start on 1 January 2027.
+
+### Changed
+
+- Check statement also says where to complain about a finance company.
+
 ## 2.4.0
 
 ### Added
