@@ -7,6 +7,7 @@ const TOOLS = [
   'Switch lender',
   'Clear debts',
   'Can’t pay an EMI',
+  'Break an FD',
   'Compare loans',
   'No-cost EMI',
   'Education loan',
@@ -635,6 +636,53 @@ test('paying enough keeps the loan from turning bad', async ({ page }) => {
   await page.getByLabel('Savings you can use for it').fill('2 lakh');
   await expect(result(page)).toContainText('Nothingbecause your savings fill the gap');
   await expect(page.getByRole('heading', { name: 'Message to your lender' })).toBeHidden();
+});
+
+test('a deposit shows the cheapest way to money, by how long it is needed', async ({ page }) => {
+  await goTo(page, 'Break an FD');
+  await expect(result(page)).toContainText('Take out a partIt costs you ₹10,643');
+  await expect(result(page)).toContainText('Borrowing on it is cheaperUp to 6\u00a0months');
+  await expect(result(page)).toContainText('The bank pays for all of it now₹8,65,104');
+  const ways = page.getByRole('region', { name: 'Ways to get the money' });
+  const borrow = ways.getByRole('row', { name: /^Borrow on it/ });
+  await expect(borrow).toHaveText('Borrow on it at 7.3%₹26,000₹12,522');
+
+  // The interest that breaking it costs is lost at once, so a loan is better for a short time.
+  await page.getByLabel('For how many months?').fill('3');
+  await expect(result(page)).toContainText('Borrow on itIt costs you ₹3,883');
+  await page.getByLabel('For how many months?').fill('12');
+  await page.getByLabel('Does your bank pay out a part').selectOption('No, only all of it');
+  await expect(result(page)).toContainText('Borrow on itIt costs you ₹12,522');
+  await expect(ways.getByRole('row', { name: /^Take out a part/ })).toHaveCount(0);
+
+  await page.getByLabel('How much?').fill('7.5 lakh');
+  await expect(borrow).toContainText('Not possible');
+  await page.getByLabel('How much?').fill('9 lakh');
+  await expect(result(page)).toContainText('The most that this deposit can give you₹8,65,104');
+});
+
+test('a deposit can move to a higher rate, or repay a loan', async ({ page }) => {
+  await goTo(page, 'Break an FD');
+  const goal = page.getByLabel('What would you break it for?');
+  await goal.selectOption('A higher rate');
+  await expect(result(page)).toContainText('If you move it now, you lose₹8,295');
+  await expect(result(page)).toContainText('A new deposit has to pay7.35%');
+  await page.getByLabel('A new deposit pays').fill('7.5');
+  await expect(result(page)).toContainText('If you move it now, you gain₹1,442');
+  await page.getByLabel('A new deposit pays').fill('6.5');
+
+  await goal.selectOption('A loan that I could repay');
+  await expect(result(page)).toContainText('If you repay the loan with it, you gain₹48,464');
+  await expect(result(page)).toContainText('The loan ends6\u00a0years 8\u00a0months sooner');
+  await page.getByLabel('Interest rate a year').fill('5');
+  await expect(result(page)).toContainText('you lose₹1,503');
+  await expect(result(page)).toContainText('It pays for a loan at5.11%');
+
+  // The bank's rate for that long can be the higher one, and banks differ on what they do then.
+  const takes = page.getByLabel('What does your bank pay?');
+  await expect(takes).toBeHidden();
+  await page.getByLabel('The bank’s rate for 1 year 6 months').fill('6.6');
+  await expect(takes).toBeVisible();
 });
 
 test('an education loan shows what it grows to, and how to owe less', async ({ page }) => {

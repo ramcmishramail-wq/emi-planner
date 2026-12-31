@@ -37,6 +37,9 @@ const WORDS = [
     'nothing',
     'year',
     'never',
+    'rate',
+    'repay',
+    'held',
   ],
 ];
 const round = (x: number): number => Math.round(x * 100) / 100;
@@ -343,5 +346,169 @@ describe('when an EMI can’t be paid', () => {
       /would take 25 years 7 months in place of 20 years\./,
     );
     expect(words({ pay: 43_391.5, savings: 0 })).not.toContain('for good');
+  });
+});
+
+describe('breaking a fixed deposit', () => {
+  // In most random plans, the money that is needed has nothing to do with the deposit.
+  const { deposit } = defaults;
+  const rate = (max: number): fc.Arbitrary<number> =>
+    fc.oneof(
+      fc.integer({ min: 0, max: 100 * max }).map((x) => x / 100),
+      fc.constantFrom(0, 5, 6.3),
+    );
+  const share = fc.oneof(fc.double({ min: 0.01, max: 1.3, noNaN: true }), fc.constant(0.5));
+  const anyDeposit = fc
+    .record({
+      goal: fc.constantFrom('money' as const, 'rate' as const, 'repay' as const),
+      amount: fc.oneof(fc.integer({ min: 10_000, max: 2_00_00_000 }), fc.constant(1_00_000)),
+      ratePct: rate(12),
+      months: fc.oneof(fc.integer({ min: 1, max: 120 }), fc.integer({ min: 1, max: 8 })),
+      held: fc.oneof(fc.integer({ min: 0, max: 119 }), fc.integer({ min: 0, max: 8 })),
+      heldPct: rate(12),
+      takes: fc.constantFrom('lower' as const, 'held' as const),
+      penaltyPct: rate(2),
+      taxPct: fc.constantFrom(0, 5.2, 31.2, 42.744),
+      newPct: rate(12),
+      need: share,
+      back: fc.integer({ min: 1, max: 40 }),
+      way: fc.constantFrom('monthly' as const, 'once' as const, 'never' as const),
+      partly: fc.boolean(),
+      overPct: rate(3),
+      personalPct: rate(30),
+      feePct: rate(4),
+      owed: fc.oneof(share, fc.integer({ min: 1, max: 20 })),
+      loanPct: rate(30),
+      loanMonths: fc.oneof(fc.integer({ min: 1, max: 480 }), fc.integer({ min: 1, max: 24 })),
+      chargePct: rate(6),
+    })
+    .map((x) => ({ ...x, need: round(x.need * x.amount), owed: round(x.owed * x.amount) }))
+    .filter((x) => x.need >= 1_000 && x.owed >= 1_000);
+  const words = (patch: Partial<PlannerState['deposit']>): string =>
+    wordsOf('deposit', { ...defaults, deposit: { ...deposit, ...patch } });
+
+  it(
+    'makes sense for every deposit',
+    async () => {
+      await fc.assert(
+        fc.property(anyDeposit, (x) => {
+          const text = words(x);
+          expect(text).toMatch(
+            {
+              money: /The cheapest way to get ₹[^₹]+ (?:It costs you|It even leaves)|The most that/,
+              rate: /If you move it now, you (?:lose|gain) (?:₹|Nothing)/,
+              repay: /If you repay the loan with it, you (?:lose|gain) (?:₹|Nothing)/,
+            }[x.goal],
+          );
+          expect(text).not.toMatch(BROKEN);
+          expect(text).not.toMatch(NO_DIFFERENCE);
+        }),
+        { numRuns: 3 * numRuns },
+      );
+    },
+    150 * numRuns,
+  );
+
+  it('finds the cheapest way to get money, and for how long it stays that', () => {
+    const text = words({});
+    expect(text).toContain('The cheapest way to get ₹3 lakh Take out a part It costs you ₹10,643');
+    expect(text).toContain('Borrowing on it costs ₹1,879 more ₹12,522 in all');
+    expect(text).toContain('Borrowing on it is cheaper Up to 6 months if you need the money for');
+    expect(text).toContain('The bank pays for all of it now ₹8,65,104 ₹13,536 less than it has');
+    expect(text).toContain('That breaks ₹2,77,423 of what you put in. The other ₹5,22,577 goes on');
+    expect(text).toContain('Take a personal loan at 12%, with a fee of ₹7,080 ₹26,655 ₹28,303');
+
+    const whole = words({ partly: false });
+    expect(whole).toContain('to get ₹3 lakh Borrow on it It costs you ₹12,522');
+    expect(whole).toContain('Breaking it costs ₹3,540 more ₹16,061 in all');
+    expect(whole).toContain('Borrowing on it is cheaper Always until the deposit ends');
+    expect(whole).toContain('and borrow on it. The EMI is ₹26,000 for 1 year.');
+    expect(whole).not.toContain('Take out a part');
+
+    const free = words({ penaltyPct: 0, heldPct: 6.3 });
+    expect(free).toContain('Borrowing on it is cheaper Never not even for one month');
+    expect(free).toContain('The bank pays for all of it now ₹8,78,640 all that it has earned');
+  });
+
+  it('counts with money that is paid back at once, or never', () => {
+    const once = words({ way: 'once', back: 2 });
+    expect(once).toContain('After 2 months you pay back ₹3,03,661.');
+    expect(once).toContain('You pay after 2 months');
+    expect(once).not.toContain('Take a personal loan');
+    const never = words({ way: 'never', penaltyPct: 5, held: 33 });
+    expect(never).toContain('in 3 months, the bank takes ₹3,05,508 from it, and you get the other');
+    expect(never).toContain('Take out a part the rest goes on at 6.3% Nothing ₹34,173');
+    expect(never).not.toContain('by how long you need the money');
+    // The deposit ends sooner than the money would be paid back, so the loan has to as well.
+    expect(words({ back: 30 })).toContain('The deposit ends in 1 year 6 months, and a loan on it');
+    expect(words({ back: 30 })).toContain('for 1 year 6 months');
+  });
+
+  it('says what a deposit can’t give', () => {
+    const more = words({ need: 7_50_000 });
+    expect(more).toContain('Borrow on it at 7.3% Not possible Take out a part');
+    expect(more).toContain('Banks lend up to 90% of what you put in, and that is ₹7.2 lakh here.');
+    const most = words({ need: 9_00_000 });
+    expect(most).toContain('The most that this deposit can give you ₹8,65,104');
+    expect(most).toContain('That is ₹34,896 less than you need.');
+    expect(most).not.toContain('Ways to get');
+    expect(words({ need: 8_65_103.72 })).toContain('You need all that the bank pays.');
+    expect(words({ held: 40 })).toContain('It is over by then.');
+  });
+
+  it('says whether a higher rate makes up for the penalty', () => {
+    const text = words({ goal: 'rate' });
+    expect(text).toContain('If you move it now, you lose ₹8,295 after tax');
+    expect(text).toContain('A new deposit has to pay 7.35% for the 1 year 6 months left');
+    expect(text).toContain('Keep it. Breaking it costs you ₹13,536 of the interest it has earned.');
+    expect(text).toContain('7.25% ₹1,004 less 7.5% ₹1,442 more');
+    const early = words({ goal: 'rate', held: 3, newPct: 7.5 });
+    expect(early).toContain('If you move it now, you gain ₹20,119');
+    expect(early).toContain('a new deposit earns that back in 2 years 9 months, and more.');
+    expect(words({ goal: 'rate', penaltyPct: 0, heldPct: 6.3 })).toContain(
+      'Move it. Breaking it costs you nothing here, and a new deposit pays more.',
+    );
+    const same = words({ goal: 'rate', penaltyPct: 0, heldPct: 6.3, newPct: 6.3 });
+    expect(same).toContain('you gain Nothing');
+    expect(same).toContain('a new deposit pays no more than yours.');
+  });
+
+  it('asks which rate the bank takes only where that matters', () => {
+    const old = { goal: 'rate' as const, ratePct: 6.05, months: 60, held: 30 };
+    expect(words(old)).toContain('What does your bank pay?');
+    expect(words({ ...old, heldPct: 6 })).not.toContain('What does your bank pay?');
+    expect(words({ ...old, heldPct: 7.5, takes: 'held' })).toContain(
+      'The bank pays for all of it now ₹9,39,930 ₹10,353 more than it has earned',
+    );
+  });
+
+  it('says whether to repay a loan with it, now or later', () => {
+    const text = words({ goal: 'repay' });
+    expect(text).toContain('If you repay the loan with it, you gain ₹48,464 after tax');
+    expect(text).toContain('The loan ends 6 years 8 months sooner and costs ₹26.39 lakh less in');
+    expect(text).toContain('It pays for a loan at 5.11% or more. Yours is at 8.5%');
+    expect(text).toContain('it costs you only 5.85%, and repaying it still pays.');
+    expect(text).not.toContain('The loan doesn’t need all of it.');
+    expect(words({ goal: 'repay', loanPct: 7 })).toContain(
+      'it costs you only 4.82%, and then it is better to keep the deposit.',
+    );
+    const late = words({ goal: 'repay', held: 35 });
+    expect(late).toContain('you lose ₹16,481');
+    expect(late).toContain('until it ends, in 1 month, and repay the loan then.');
+    expect(late).not.toContain('sooner');
+    const cheap = words({ goal: 'repay', loanPct: 4 });
+    expect(cheap).toMatch(/Keep the deposit\. After the penalty and tax/);
+  });
+
+  it('uses only as much of it as a small loan needs', () => {
+    const small = { goal: 'repay' as const, owed: 1_00_000, loanMonths: 10, loanPct: 18 };
+    const part = words({ ...small, chargePct: 2.36 });
+    expect(part).toContain('you gain ₹3,135');
+    expect(part).toContain('Your lender takes ₹2,360 as its charge');
+    expect(part).toContain('You break ₹94,657 of what you put in, and the other ₹7,05,343 goes on');
+    expect(part).toContain('EMIs you no longer paid, saved ₹0 ₹1,13,628');
+    const whole = words({ ...small, partly: false });
+    expect(whole).toContain('The other ₹7,65,104 would go into a new deposit at 6.5%.');
+    expect(words({ goal: 'repay' })).not.toContain('Does your bank pay out a part');
   });
 });

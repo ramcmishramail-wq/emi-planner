@@ -74,11 +74,13 @@ export function TenureField(props: {
   value: number;
   /** The longest one, in whole years. */
   maxYears?: number;
+  /** The shortest one, in months. */
+  least?: number;
   onChange: (months: number) => void;
 }) {
-  const { label, value, maxYears = 40 } = props;
+  const { label, value, maxYears = 40, least = 1 } = props;
   const onChange = (total: number): void =>
-    props.onChange(Math.min(maxYears * 12, Math.max(1, total)));
+    props.onChange(Math.min(maxYears * 12, Math.max(least, total)));
   const years = Math.floor(value / 12);
   const months = value % 12;
   return (

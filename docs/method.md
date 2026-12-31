@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,290 cases: 750 random ones, and 540 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,376 cases: 800 random ones, and 576 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -19,6 +19,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [When an EMI can't be paid](#when-an-emi-cant-be-paid)
 - [Education loans](#education-loans)
 - [Gold loans](#gold-loans)
+- [Breaking a fixed deposit](#breaking-a-fixed-deposit)
 - [Loan insurance](#loan-insurance)
 - [Fixed or floating](#fixed-or-floating)
 - [Homes under construction](#homes-under-construction)
@@ -296,6 +297,52 @@ How far the price can fall is the part of the gold's value that the loan doesn't
 > You borrow ₹2 lakh and repay ₹2,20,943 at the end. The price can fall by 9.1% before your lender can ask for more. After a fall of 30%, it can ask for ₹45,826, or for 7.44 grams of the same gold. If you had borrowed ₹1,54,174 or less, it could ask for nothing. With EMIs of ₹17,584 instead, the price can fall by 17.1% in the first month and by 92.7% in the last.
 >
 > The advisers Vinod Kothari Consultants [work out](https://vinodkothari.com/2026/12/margin-calls-on-gold-loans-should-lenders-predict-the-fall-or-wait-for-an-actual-breach/) a loan at 14% on gold worth ₹10 lakh, with a limit of 75% and nothing to pay until the end. It can be ₹6,52,547 for 12 months. If the price falls by 10% after six months, the borrower has to pay ₹69,958, or pledge gold worth ₹1 lakh. The planner gets the same.
+
+## Breaking a fixed deposit
+
+**What a deposit grows to.** The planner counts a deposit in whole months, and leaves its interest in it until the end. For 6 months or less, interest is simple. In a longer deposit, it is added every quarter, and it is simple in a quarter that isn't over yet.
+
+**What you get if you break it.** The bank pays interest for the months that are over. It takes its rate for that long, as it was on the day the deposit began, or the rate of the deposit if that is lower. Its penalty comes off that rate. Some banks, such as HDFC Bank, take the rate for that long even if it is higher. The page asks about that where it matters.
+
+> **Example.** ₹8 lakh at 6.3% for 3 years comes to ₹9,65,010.33. After 18 months, it has grown to ₹8,78,640.01. For 18 months the bank's rate was 6.25%, and it takes 1 point off. So it pays ₹8,65,103.72.
+
+**Tax.** Interest on deposits is taxed at your top rate, and the planner takes the tax off in the end. Interest you pay doesn't lower your tax.
+
+**Moving to a new deposit.** The planner compares what the deposit pays in the end with what you have on the same day if you break it now, and put all you get into a new one. It also looks for the rate at which both come to the same, by halving the range.
+
+> **Example.** At 6.5%, a new deposit comes to ₹9,52,953.12. After tax of 31.2%, you lose ₹8,295 by moving. The new one would have to pay 7.35%.
+
+**Repaying a loan.** All that the bank pays goes into the loan before the next EMI. If the lender takes a charge for that, it comes out of the same money. A loan that is smaller than the deposit takes only what it needs. The rest goes on at the old rate, or goes into a new deposit if your bank breaks only all of it.
+
+You pay the same EMI as before, so the loan ends sooner. If that is before the deposit was to end, the EMIs that you no longer owe go into new deposits. On the day the deposit was to end, the planner adds up what you have, and takes off the tax and what you still owe. It does the same for keeping the deposit and the loan, and compares the two.
+
+It also looks for the lowest rate of the loan, to two decimals, at which repaying it leaves you with no less.
+
+> **Example.** You owe ₹50 lakh for 20 years at 8.5%. If you keep the deposit, you owe ₹48,47,465 on the day it ends. If you repay the loan with it, you owe ₹38,65,162, and you gain ₹48,464 after tax. Repaying pays for a loan at 5.11% or more.
+
+**Money you need for some months.** There are four ways to get it:
+
+- **Borrow on the deposit.** The deposit goes on. The loan costs its rate and what the bank adds to that. Banks lend up to 90% of what you put in, and the loan has to end with the deposit.
+- **Take out a part.** The bank breaks as much of the deposit as is needed. The rest goes on at the old rate.
+- **Break all of it.** What you don't need goes into a new deposit for the months that are left.
+- **Take a personal loan.** The deposit goes on. You pay a fee at the start, with GST.
+
+You pay the money back in all four. A loan is repaid by EMI, or all at once with the interest that has joined it every month. If you broke the deposit, you put the same part of the money back every month, or all of it at once, into new deposits that end with the old one. If you can't pay it back, the planner counts as if you did on the day the deposit ends, because the money then comes out of the deposit.
+
+What a way costs is how much less you have in the end than if somebody had lent you the money for nothing. If one way asks for less in some month than another, the rest of it is saved in a new deposit too. So all ways take the same from your income, and what is left in the end can be compared.
+
+> **Example.** You need ₹3 lakh, and pay it back in 12 months. The bank adds 1 point for a loan on the deposit. A personal loan costs 12%, with a fee of 2% before GST.
+>
+> |                       | A month |   Costs |
+> | --------------------- | ------: | ------: |
+> | Borrow on the deposit | ₹26,000 | ₹12,522 |
+> | Take out a part       | ₹25,000 | ₹10,643 |
+> | Break all of it       | ₹25,000 | ₹16,061 |
+> | Take a personal loan  | ₹26,655 | ₹28,303 |
+
+**For how long borrowing is cheaper.** The planner works out the costs for one month, for two, and so on until the deposit ends. Borrowing is cheaper up to the last month before breaking the deposit costs less.
+
+> **Example.** Here that is 6 months. If the bank breaks only all of the deposit, it is all 18 that are left.
 
 ## Loan insurance
 

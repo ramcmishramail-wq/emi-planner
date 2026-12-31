@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  aheadBy,
+  borrowUpTo,
+  brokenFor,
   buildSchedule,
   chargedRates,
   cheaper,
@@ -9,6 +12,7 @@ import {
   compareRates,
   costPct,
   costPerRupee,
+  costsByLength,
   dayNumber,
   dayText,
   educationLoan,
@@ -19,10 +23,12 @@ import {
   extraToStayGood,
   fixedSaves,
   flatToReducingPct,
+  goLate,
   goldPlan,
   goldValue,
-  goLate,
   grown,
+  ifKept,
+  ifMoved,
   ifPriceFalls,
   insureLoan,
   interestToday,
@@ -39,9 +45,12 @@ import {
   paymentNow,
   planDebts,
   prepayOrInvest,
+  rateToMove,
+  rateToRepay,
   rawEmi,
   readStatement,
   rentOrBuy,
+  repayWith,
   replayRepo,
   repoLinked,
   reserveToPark,
@@ -53,11 +62,13 @@ import {
   takeBreak,
   toPaise,
   waysToFirstEmi,
+  waysToRaise,
   whenBuyingWins,
   winsFrom,
   withoutSubsidy,
   withSubsidy,
   worth,
+  worthAfter,
   type Debt,
   type DebtPlan,
   type InsuredLoan,
@@ -75,6 +86,7 @@ import { exampleStatement } from '../src/state/example-statement.ts';
 import { duration, inr, inrShort, pct } from '../src/state/format.ts';
 import {
   defaultState,
+  toDeposit,
   toEducation,
   toGold,
   toInsured,
@@ -577,6 +589,47 @@ describe('the examples in docs/method.md', () => {
       says(`late on ${first?.slice(0, -5)}, ${second?.slice(0, -5)} and ${third?.slice(0, -5)}.`);
       says(`The planner gets ${inr(takeBreak(skipped).ways.never?.cost ?? 0)}.`);
     });
+  });
+
+  it('a fixed deposit, which is also what the planner opens with', () => {
+    const state = defaultState(new Date()).deposit;
+    const { deposit, need, loans, own } = toDeposit(state);
+    const { amount, annualRatePct, held, newPct, taxPct } = deposit;
+    const kept = ifKept(deposit);
+    says(`${inrShort(amount)} at ${pct(annualRatePct)} for 3 years comes to ${exact(kept.worth)}`);
+    says(`After ${held} months, it has grown to ${exact(worthAfter(deposit, held))}`);
+    says(`the bank's rate was ${pct(state.heldPct)}, and it takes ${state.penaltyPct} point off`);
+    says(`So it pays ${exact(brokenFor(deposit))}`);
+
+    const moved = ifMoved(deposit);
+    says(`At ${pct(newPct)}, a new deposit comes to ${exact(moved.worth)}. After tax of`);
+    says(`After tax of ${pct(taxPct)}, you lose ${inr(aheadBy(kept, moved))} by moving`);
+    says(`The new one would have to pay ${pct(rateToMove(deposit))}`);
+
+    const repaying = repayWith(deposit, own, true);
+    says(`You owe ${inrShort(own.principal)} for 20 years at ${pct(own.annualRatePct)}`);
+    says(`If you keep the deposit, you owe ${inr(repaying.kept.owed)} on the day it ends`);
+    says(`If you repay the loan with it, you owe ${inr(repaying.then.owed)}, and you gain`);
+    says(`and you gain ${inr(aheadBy(repaying.then, repaying.kept))} after tax`);
+    says(`Repaying pays for a loan at ${pct(rateToRepay(deposit, own, true, 60) ?? 0)} or more`);
+
+    says(`You need ${inrShort(need.amount)}, and pay it back in ${need.months} months`);
+    says(`The bank adds ${state.overPct} point for a loan on the deposit`);
+    says(`A personal loan costs ${pct(state.personalPct)}, with a fee of ${pct(state.feePct)}`);
+    const ways = waysToRaise(deposit, need, loans);
+    for (const [name, way] of [
+      ['Borrow on the deposit', ways.borrow],
+      ['Take out a part', ways.part],
+      ['Break all of it', ways.all],
+      ['Take a personal loan', ways.personal],
+    ] as const) {
+      const [pay, cost] = [inr(way?.pay ?? 0), inr(way?.cost ?? 0)];
+      expect(doc.replace(/ *\| */g, '|')).toContain(`|${name}|${pay}|${cost}|`);
+    }
+    const upTo = (partly: boolean) => borrowUpTo(costsByLength(deposit, need, loans), partly);
+    says(`Here that is ${upTo(true)} months`);
+    says(`If the bank breaks only all of the deposit, it is all ${upTo(false)} that are left`);
+    expect(upTo(false)).toBe(deposit.months - held);
   });
 
   it('an overdraft loan, which is also what the planner opens with', () => {

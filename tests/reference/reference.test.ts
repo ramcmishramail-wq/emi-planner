@@ -4,12 +4,15 @@ import {
   affordability,
   announcedRates,
   aprPct,
+  borrowUpTo,
+  brokenFor,
   buildSchedule,
   ceilToRupee,
   chargedRates,
   checkInterest,
   constructionLoan,
   costPerRupee,
+  costsByLength,
   dayNumber,
   dayText,
   educationTax,
@@ -24,6 +27,8 @@ import {
   goLate,
   goldPlan,
   goldValue,
+  ifKept,
+  ifMoved,
   ifPriceFalls,
   insureLoan,
   lateCharges,
@@ -39,10 +44,13 @@ import {
   percentOf,
   planDebts,
   prepayOrInvest,
+  rateToMove,
+  rateToRepay,
   readStatement,
   rentOrBuy,
   repeats,
   repoLinked,
+  repayWith,
   reserveToPark,
   returnToWait,
   shareToPark,
@@ -52,6 +60,7 @@ import {
   takeBreak,
   taxByYear,
   waysToFirstEmi,
+  waysToRaise,
   winsFrom,
   withSubsidy,
   type Adjust,
@@ -62,6 +71,7 @@ import {
   type Gold,
   type GoldTerms,
   type InsuredLoan,
+  type InTheEnd,
   type Loan,
   type Parking,
   type PlanOptions,
@@ -366,6 +376,65 @@ describe('the engine agrees with a separate implementation', () => {
       least: leastToStayGood(shortfall),
       extra: extraToStayGood(shortfall),
     }).toEqual(want);
+  });
+
+  it.each(reference.deposits.map((c, i) => [i, c] as const))('deposit %i', (_, c) => {
+    const { input, expect: want } = c;
+    const deposit = {
+      amount: input.amount,
+      annualRatePct: input.rate,
+      months: input.months,
+      held: input.held,
+      brokenPct: input.broken,
+      newPct: input.new,
+      taxPct: input.tax,
+    };
+    const need = {
+      amount: input.need,
+      months: input.back,
+      way: input.once ? ('once' as const) : ('monthly' as const),
+    };
+    const loans = {
+      borrow: { annualRatePct: input.loan, fee: 0 },
+      personal: { annualRatePct: input.personal, fee: input.fee },
+    };
+    const byLength = costsByLength(deposit, need, loans);
+    const own = {
+      principal: input.owed,
+      annualRatePct: input.home,
+      months: input.term,
+      chargePct: input.charge,
+    };
+    const inTheEnd = ({ worth, tax, saved, owed }: InTheEnd) => [worth, tax, saved, owed];
+    const repaying = (partly: boolean) => {
+      const { repaid, charge, taken, kept, then, sooner, lessInterest } = repayWith(
+        deposit,
+        own,
+        partly,
+      );
+      return {
+        loan: [repaid, charge, taken],
+        kept: inTheEnd(kept),
+        then: inTheEnd(then),
+        sooner,
+        less: lessInterest,
+      };
+    };
+    expect(rateToMove(deposit)).toBeCloseTo(want.needed, 9);
+    expect({
+      now: brokenFor(deposit),
+      kept: inTheEnd(ifKept(deposit)).slice(0, 2),
+      moved: inTheEnd(ifMoved(deposit)).slice(0, 2),
+      repaid: { part: repaying(true), all: repaying(false) },
+      worthIt: rateToRepay(deposit, own, true, 60),
+      ways: Object.fromEntries(
+        Object.entries(waysToRaise(deposit, need, loans)).map(([name, way]) => [
+          name,
+          way && [way.pay, way.cost],
+        ]),
+      ),
+      upTo: [borrowUpTo(byLength, true), borrowUpTo(byLength, false)],
+    }).toEqual({ ...want, needed: undefined });
   });
 
   it.each(reference.subsidies.map((c, i) => [i, c] as const))('subsidy %i', (_, c) => {

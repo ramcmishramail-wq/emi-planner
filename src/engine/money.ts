@@ -7,6 +7,9 @@ export type Paise = number;
 export const toPaise = (rupees: number): Paise => Math.round(rupees * 100);
 export const toRupees = (paise: Paise): number => paise / 100;
 
+/** The nearest paisa. A hair below zero would round to minus zero, so this adds zero to it. */
+export const nearest = (paise: number): Paise => Math.round(paise) + 0;
+
 /** Round up to a whole rupee, as lenders do for an EMI, so a loan never overruns its tenure. */
 export const ceilToRupee = (paise: number): Paise => Math.ceil(paise / 100 - 1e-9) * 100;
 

@@ -22,6 +22,7 @@ import {
   sanitize,
   smallestEmi,
   toConstruction,
+  toDeposit,
   toDebt,
   toEducation,
   toEngine,
@@ -511,6 +512,90 @@ describe('a time with less money', () => {
       bounce: -500,
     };
     expect(sanitize({ shortfall: broken }, defaults).shortfall).toEqual(defaults.shortfall);
+  });
+});
+
+describe('a fixed deposit', () => {
+  const mine = (patch: Partial<PlannerState['deposit']>) =>
+    toDeposit({ ...defaults.deposit, ...patch });
+
+  it('becomes paise, and the loans that could stand in for it', () => {
+    expect(mine({ chargePct: 2.36 })).toEqual({
+      deposit: {
+        amount: 8_00_000_00,
+        annualRatePct: 6.3,
+        months: 36,
+        held: 18,
+        brokenPct: 5.25,
+        newPct: 6.5,
+        taxPct: 31.2,
+      },
+      need: { amount: 3_00_000_00, months: 12, way: 'monthly' },
+      loans: {
+        borrow: { annualRatePct: 7.3, fee: 0 },
+        // A fee of 2%, with 18% GST on it.
+        personal: { annualRatePct: 12, fee: 7_080_00 },
+      },
+      own: { principal: 50_00_000_00, annualRatePct: 8.5, months: 240, chargePct: 2.36 },
+    });
+  });
+
+  it('is broken at the lower rate, unless the bank always takes the one for the time held', () => {
+    const higher = { ratePct: 6.05, heldPct: 7.5 };
+    expect(mine(higher).deposit.brokenPct).toBeCloseTo(5.05, 10);
+    expect(mine({ ...higher, takes: 'held' }).deposit.brokenPct).toBe(6.5);
+    expect(mine({ takes: 'held' }).deposit.brokenPct).toBe(5.25);
+    // A penalty takes no more than the interest.
+    expect(mine({ heldPct: 0.5 }).deposit.brokenPct).toBe(0);
+  });
+
+  it('has at least a month left, and ends the loan on it by then', () => {
+    expect(mine({ held: 36 }).deposit.held).toBe(35);
+    expect(mine({ held: 119, months: 1 }).deposit).toMatchObject({ months: 1, held: 0 });
+    expect(mine({ back: 24 }).need.months).toBe(18);
+    expect(mine({ way: 'never', back: 2 }).need).toMatchObject({ months: 18, way: 'once' });
+    expect(mine({ way: 'once', back: 2 }).need).toMatchObject({ months: 2, way: 'once' });
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const changed: PlannerState['deposit'] = {
+      ...defaults.deposit,
+      goal: 'repay',
+      months: 120,
+      held: 0,
+      takes: 'held',
+      way: 'never',
+      partly: false,
+      loanMonths: 480,
+    };
+    const link = encodeState({ ...defaults, deposit: changed });
+    expect(decodeState(link, defaults)?.deposit).toEqual(changed);
+    const broken = {
+      goal: 'fun',
+      amount: 999,
+      ratePct: 41,
+      months: 121,
+      held: -1,
+      heldPct: '6%',
+      takes: 'both',
+      penaltyPct: 11,
+      taxPct: 101,
+      newPct: null,
+      need: 0,
+      back: 1.5,
+      way: 'yearly',
+      partly: 'no',
+      overPct: -1,
+      personalPct: 61,
+      feePct: 11,
+      owed: 100,
+      loanPct: -1,
+      loanMonths: 0,
+      chargePct: 10.5,
+    };
+    expect(sanitize({ deposit: broken }, defaults).deposit).toEqual(defaults.deposit);
+    // A plan that was saved before 2.6.
+    expect(sanitize({ loan: defaults.loan }, defaults).deposit).toEqual(defaults.deposit);
   });
 });
 

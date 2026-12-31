@@ -8,6 +8,7 @@ import { CantPayTab } from './CantPayTab.tsx';
 import { CompareTab } from './CompareTab.tsx';
 import { ConstructionTab } from './ConstructionTab.tsx';
 import { DebtsTab } from './DebtsTab.tsx';
+import { DepositTab } from './DepositTab.tsx';
 import { EducationTab } from './EducationTab.tsx';
 import { FixedTab } from './FixedTab.tsx';
 import { GoldTab } from './GoldTab.tsx';
@@ -41,6 +42,7 @@ export const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   switch: TransferTab,
   debts: DebtsTab,
   'cant-pay': CantPayTab,
+  deposit: DepositTab,
   compare: CompareTab,
   'no-cost': NoCostTab,
   education: EducationTab,

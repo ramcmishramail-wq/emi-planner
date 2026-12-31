@@ -1,5 +1,15 @@
 # Changes
 
+## 2.6.0
+
+### Added
+
+- Break an FD: whether to break a fixed deposit, for one of three reasons. The figures it opens with are ₹8 lakh at 6.3% for three years, half of them over.
+- If you need money, it compares a loan on the deposit with taking out a part, breaking all of it and a personal loan. ₹3 lakh for 12 months costs ₹10,643 if you take out a part, and ₹12,522 if you borrow. For 6 months or less, borrowing is cheaper.
+- If another bank pays more, it shows what you gain or lose by moving. A new deposit has to pay 7.35% to make up for the bank's penalty.
+- If you have a loan, it shows what repaying it with the deposit gains, after tax, and how much sooner the loan ends. That pays for a loan at 5.11% or more.
+- It lists what a bank has to do when you end a deposit early, by the RBI's rules.
+
 ## 2.5.0
 
 ### Added

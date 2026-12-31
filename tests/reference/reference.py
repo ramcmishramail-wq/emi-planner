@@ -867,6 +867,172 @@ def shortfall(case):
     }
 
 
+def broken_deposit(case):
+    """A fixed deposit: breaking it, moving it, repaying a loan with it, or borrowing on it."""
+    amount, term, held = case["amount"], case["months"], case["held"]
+    left = term - held
+    keeps = 1 - exact(case["tax"]) / 100
+
+    def run(start, a_month, months, rounded=lambda x: x):
+        """Month by month. Interest waits beside the deposit, and joins it at the end of a quarter."""
+        inside, waiting = start, start * 0
+        for month in range(1, months + 1):
+            waiting += inside * a_month
+            if months > 6 and month % 3 == 0:
+                inside, waiting = inside + rounded(waiting), start * 0
+        return inside + rounded(waiting)
+
+    now = run(amount, monthly(case["broken"]), held, paise)
+    end = run(amount, monthly(case["rate"]), term, paise)
+    fresh = [run(Fraction(1), monthly(case["new"]), left - month) for month in range(left + 1)]
+
+    def rate_for(wanted, after):
+        """A year's rate, in percent, at which something comes to so much."""
+        low, high = Decimal(-1), Decimal(1)
+        for _ in range(80):
+            middle = (low + high) / 2
+            low, high = (middle, high) if after(middle) < wanted else (low, middle)
+        return float(high * 1200)
+
+    def tax_on(gained):
+        return paise(gained * exact(case["tax"]) / 100)
+
+    moved = run(now, monthly(case["new"]), left, paise)
+
+    def later(value, month):
+        """What is saved after so many months comes to this in the end, after tax."""
+        return value + (value * fresh[month] - value) * keeps
+
+    def repaying(rate, partly):
+        """Two people with the same loan and the same deposit. One of them breaks it for the loan."""
+        owed, charge = case["owed"], exact(case["charge"]) / 100
+        to_close = owed + paise(owed * charge)
+        if now >= to_close:
+            spent, repaid = to_close, owed
+        else:
+            spent, repaid = now, paise(now / (1 + charge))
+        if partly:
+            taken = paise(Fraction(amount * spent, now))
+            other = run(amount - taken, monthly(case["rate"]), term, paise)
+        else:
+            taken, other = amount, run(now - spent, monthly(case["new"]), left, paise)
+
+        emi = instalment(owed, rate, case["term"])
+        first = repay(owed, rate, case["term"])
+        rest = owed - repaid
+        second = repay(rest, rate, months_needed(rest, rate, emi), emi) if rest else ([], [])
+        spared, still = Fraction(0), [0, 0]
+        for month in range(1, left + 1):
+            pays = [0, 0]
+            for who, (payments, balances) in enumerate((first, second)):
+                if month <= len(payments):
+                    pays[who], still[who] = payments[month - 1], balances[month - 1]
+                else:
+                    still[who] = 0
+            spared += later(pays[0] - pays[1], month)
+        one = [end, tax_on(end - amount), 0, still[0]]
+        # All that comes out of the deposits, less all that went in, is interest.
+        two = [other, tax_on(spent + other - amount), paise(spared), still[1]]
+        return {
+            "loan": [repaid, spent - repaid, taken],
+            "kept": one,
+            "then": two,
+            "sooner": len(first[0]) - len(second[0]),
+            "less": sum(first[0]) - owed - (sum(second[0]) - rest),
+        }
+
+    def worth_repaying():
+        """The first hundredth of a percent, up to 60%, at which the second person is not behind."""
+
+        def pays(rate):
+            both = repaying(rate, True)
+            has = [x[0] - x[1] + x[2] - x[3] for x in (both["kept"], both["then"])]
+            return has[1] >= has[0]
+
+        if not pays(60):
+            return None
+        rate = Decimal(60)
+        for step in (Decimal(10) ** -k for k in range(-1, 3)):
+            while rate >= step and pays(rate - step):
+                rate -= step
+        return float(rate)
+
+    def costs(months):
+        """Four people with the same income, and a fifth whom somebody lends the money for nothing."""
+        need = case["need"]
+        back = [Fraction(need, months)] * months
+        if case["once"]:
+            back = [0] * (months - 1) + [need]
+
+        def lender(rate):
+            if not case["once"]:
+                # Rounding up the EMI of a tiny loan can end it early.
+                payments = repay(need, rate, months)[0]
+                return payments + [0] * (months - len(payments))
+            owed = need
+            for _ in range(months):
+                owed += paise(owed * monthly(rate))
+            return [0] * (months - 1) + [owed]
+
+        on_time = amount + (end - amount) * keeps
+        people = {
+            "nothing": (on_time, 0, back),
+            "personal": (on_time, case["fee"], lender(case["personal"])),
+        }
+        if need * 10 <= amount * 9:
+            people["borrow"] = (on_time, 0, lender(case["loan"]))
+        if need <= now:
+            saved = sum(later(value, month) for month, value in enumerate(back, 1))
+            taken = Fraction(need * amount, now)
+            rest = (amount - taken) * Fraction(end, amount)
+            taxed = (rest - (amount - taken) + need - taken) * (1 - keeps)
+            people["part"] = (rest - taxed + saved, 0, back)
+            whole = later(now - need, 0) - (now - amount) * (1 - keeps)
+            people["all"] = (whole + saved, 0, back)
+        most = [max(pays) for pays in zip(*(pays for _, _, pays in people.values()))]
+        first = max(fee for _, fee, _ in people.values())
+
+        def ends_with(name):
+            has, fee, pays = people[name]
+            spared = sum(later(a - b, month) for month, (a, b) in enumerate(zip(most, pays), 1))
+            return has + later(first - fee, 0) + spared
+
+        best = ends_with("nothing")
+        ways = ("borrow", "part", "all", "personal")
+        when = -1 if case["once"] else 0
+        return {
+            name: [paise(people[name][2][when]), paise(best - ends_with(name))]
+            if name in people
+            else None
+            for name in ways
+        }
+
+    def borrow_up_to(partly):
+        for months in range(1, left + 1):
+            ways = costs(months)
+            if not ways["borrow"]:
+                return months - 1
+            if not ways["all"]:
+                continue
+            broken = ways["all"][1]
+            if partly:
+                broken = min(broken, ways["part"][1])
+            if broken < ways["borrow"][1]:
+                return months - 1
+        return left
+
+    return {
+        "now": now,
+        "kept": [end, tax_on(end - amount)],
+        "moved": [moved, tax_on(moved - amount)],
+        "needed": rate_for(end, lambda rate: run(Decimal(now), rate, left)),
+        "repaid": {name: repaying(case["home"], name == "part") for name in ("part", "all")},
+        "worthIt": worth_repaying(),
+        "ways": costs(case["back"]),
+        "upTo": [borrow_up_to(True), borrow_up_to(False)],
+    }
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -2156,6 +2322,97 @@ def short_of_money(rng):
         yield "shortfalls", {**usual, **change}
 
 
+def broken_deposits(rng):
+    """Fixed deposits that may be broken: 50 random, 36 unusual."""
+    for _ in range(50):
+        amount = rng.randrange(10_000, 1_00_00_000) * 100
+        months = rng.randrange(2, 61)
+        held = rng.randrange(0, months)
+        rate = rng.randrange(3 * 20, 9 * 20) / 20
+        yield "deposits", {
+            "amount": amount,
+            "rate": rate,
+            "months": months,
+            "held": held,
+            "broken": max(0, round(rate - rng.randrange(-10, 60) / 20, 2)),
+            "new": rng.randrange(3 * 20, 9 * 20) / 20,
+            "tax": rng.choice([0, 5.2, 20.8, 31.2]),
+            "need": rng.randrange(1, amount // 100) * 100,
+            "back": rng.randrange(1, months - held + 1),
+            "once": rng.random() < 0.4,
+            "loan": round(rate + rng.choice([0.5, 1, 2]), 2),
+            "personal": rng.randrange(10 * 20, 24 * 20) / 20,
+            "fee": rng.randrange(0, 10_000) * 100,
+            "home": rng.randrange(4 * 20, 20 * 20) / 20,
+            "charge": rng.choice([0, 0, 0, 2.36, 4.72]),
+            "owed": round(amount * rng.choice([0.2, 0.8, 1.1, 3, 6]) * (1 + rng.random())) // 100 * 100,
+            "term": rng.choice([rng.randrange(1, 61), rng.randrange(60, 361)]),
+        }
+    usual = {
+        "amount": 8 * LAKH,
+        "rate": 6.3,
+        "months": 36,
+        "held": 18,
+        "broken": 5.25,
+        "new": 6.5,
+        "tax": 31.2,
+        "need": 3 * LAKH,
+        "back": 12,
+        "once": False,
+        "loan": 7.3,
+        "personal": 12,
+        "fee": 7_080_00,
+        "home": 8.5,
+        "charge": 0,
+        "owed": 50 * LAKH,
+        "term": 240,
+    }
+    for change in [
+        {},
+        {"once": True},
+        {"tax": 0},
+        {"tax": 100},
+        # Around the six months up to which interest is simple.
+        {"held": 5, "back": 1},
+        {"held": 6, "back": 1},
+        {"held": 7, "back": 1},
+        {"held": 29, "back": 7},
+        {"held": 30, "back": 6},
+        {"held": 31, "back": 5},
+        {"months": 6, "held": 3, "back": 3},
+        {"months": 7, "held": 3, "back": 4, "once": True},
+        # Only just begun, or almost over.
+        {"held": 0, "broken": 0},
+        {"held": 35, "back": 1, "charge": 4.72, "term": 1},
+        {"months": 1, "held": 0, "back": 1, "need": LAKH, "home": 60, "charge": 10},
+        # The most that can be borrowed, and that breaking it can give.
+        {"need": 7_20_000_00},
+        {"need": 7_20_000_01},
+        {"need": 8_65_103_72, "back": 3},
+        {"need": 8_65_103_73, "back": 3},
+        {"need": 1_00, "back": 18},
+        # A loan that is smaller than the deposit, just as large, or over before it.
+        {"owed": 3 * LAKH, "term": 24, "home": 14, "charge": 4.72},
+        {"owed": 3 * LAKH, "term": 24, "home": 14, "tax": 0, "new": 0},
+        {"owed": 8_65_103_72, "term": 60},
+        {"owed": 8_65_103_73, "term": 60},
+        {"owed": 9 * LAKH, "term": 10, "home": 11},
+        {"owed": 1_000_00, "term": 18, "home": 16},
+        # Rates that make one way win, whatever the time.
+        {"broken": 0},
+        {"new": 9, "back": 18},
+        {"new": 0},
+        {"rate": 0, "broken": 0, "new": 0, "loan": 0, "personal": 0, "fee": 0, "home": 0},
+        {"loan": 6.3, "tax": 0, "new": 6.3, "broken": 6.3, "home": 6.3},
+        {"broken": 7.5, "rate": 6.05, "months": 60, "held": 30, "back": 30},
+        {"new": 15, "loan": 12, "back": 18, "tax": 5.2},
+        {"personal": 36, "fee": 25_000_00, "back": 18, "once": True},
+        {"months": 120, "held": 13, "back": 60, "home": 24, "charge": 2.36},
+        {"amount": 100 * CRORE, "need": 50 * CRORE, "months": 119, "held": 59, "back": 45},
+    ]:
+        yield "deposits", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -2206,6 +2463,7 @@ SOLVE = {
     "fixedRates": fixed_or_floating,
     "subsidies": subsidy,
     "shortfalls": shortfall,
+    "deposits": broken_deposit,
 }
 
 
@@ -2224,6 +2482,7 @@ def cases():
         fixed_rates(rng),
         subsidised_loans(rng),
         short_of_money(rng),
+        broken_deposits(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out

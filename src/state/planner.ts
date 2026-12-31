@@ -23,6 +23,7 @@ import {
   type Charged,
   type ConstructionLoan,
   type Debt,
+  type Deposit,
   type EducationLoan,
   type Gold,
   type GoldTerms,
@@ -31,6 +32,9 @@ import {
   type LateCharges,
   type Loan,
   type MinimumId,
+  type Need,
+  type OtherLoans,
+  type OwnLoan,
   type Paise,
   type Parking,
   type PlanOptions,
@@ -140,6 +144,39 @@ export interface PlannerState extends LoanPlan {
     fee: number;
     /** The lender's own limit, as a share of the value. */
     limitPct: number;
+  };
+  deposit: {
+    /** Why the user thinks of breaking it. */
+    goal: DepositGoal;
+    amount: number;
+    ratePct: number;
+    /** How long it runs, and how many whole months of that are over. */
+    months: number;
+    held: number;
+    /** The bank's rate for the months that are over, as it was on the day the deposit began. */
+    heldPct: number;
+    /** Whether the bank takes the lower of its two rates, or that one even if it is higher. */
+    takes: 'lower' | 'held';
+    penaltyPct: number;
+    taxPct: number;
+    /** What a new deposit pays for the months that are left. */
+    newPct: number;
+    /** The money needed, for how many months, and how it is paid back. */
+    need: number;
+    back: number;
+    way: DepositWay;
+    /** Whether the bank pays out a part of a deposit, and lets the rest go on. */
+    partly: boolean;
+    /** What the bank adds to the rate of the deposit for a loan on it. */
+    overPct: number;
+    /** A personal loan, and its fee before GST. */
+    personalPct: number;
+    feePct: number;
+    /** The loan that could be repaid, and what the lender takes for that, with GST. */
+    owed: number;
+    loanPct: number;
+    loanMonths: number;
+    chargePct: number;
   };
   insurance: {
     amount: number;
@@ -265,6 +302,9 @@ export interface PlannerState extends LoanPlan {
 }
 
 export type Security = 'home' | 'vehicle' | 'nothing';
+export type DepositGoal = 'money' | 'rate' | 'repay';
+/** By the month, all at once, or out of the deposit when it ends. */
+export type DepositWay = 'monthly' | 'once' | 'never';
 
 export interface OwnerState {
   regime: 'old' | 'new';
@@ -334,6 +374,8 @@ export const LIMITS = {
   goldPrice: { min: 100, max: 1e5 },
   goldMonths: { min: 1, max: 60 },
   goldLimitPct: { min: 10, max: 85 },
+  depositMonths: { min: 1, max: 120 },
+  heldMonths: { min: 0, max: 119 },
   area: { min: 1, max: 10_000 },
   firstWith: { min: 1, max: 24 },
   dueDay: { min: 1, max: 28 },
@@ -450,6 +492,29 @@ export function defaultState(today: Date): PlannerState {
       endRatePct: 10,
       fee: 500,
       limitPct: 85,
+    },
+    deposit: {
+      goal: 'money',
+      amount: 8_00_000,
+      ratePct: 6.3,
+      months: 36,
+      held: 18,
+      heldPct: 6.25,
+      takes: 'lower',
+      penaltyPct: 1,
+      taxPct: 31.2,
+      newPct: 6.5,
+      need: 3_00_000,
+      back: 12,
+      way: 'monthly',
+      partly: true,
+      overPct: 1,
+      personalPct: 12,
+      feePct: 2,
+      owed: 50_00_000,
+      loanPct: 8.5,
+      loanMonths: 240,
+      chargePct: 0,
     },
     insurance: {
       amount: 50_00_000,
@@ -653,6 +718,32 @@ function sanitizeGold(g: Bag, d: PlannerState['gold']): PlannerState['gold'] {
   };
 }
 
+function sanitizeDeposit(f: Bag, d: PlannerState['deposit']): PlannerState['deposit'] {
+  return {
+    goal: f.goal === 'rate' || f.goal === 'repay' ? f.goal : d.goal,
+    amount: num(f.amount, LIMITS.amount, d.amount),
+    ratePct: num(f.ratePct, LIMITS.returnPct, d.ratePct),
+    months: int(f.months, LIMITS.depositMonths, d.months),
+    held: int(f.held, LIMITS.heldMonths, d.held),
+    heldPct: num(f.heldPct, LIMITS.returnPct, d.heldPct),
+    takes: f.takes === 'held' ? 'held' : 'lower',
+    penaltyPct: num(f.penaltyPct, LIMITS.extraPct, d.penaltyPct),
+    taxPct: num(f.taxPct, LIMITS.pct, d.taxPct),
+    newPct: num(f.newPct, LIMITS.returnPct, d.newPct),
+    need: num(f.need, LIMITS.amount, d.need),
+    back: int(f.back, LIMITS.depositMonths, d.back),
+    way: f.way === 'once' || f.way === 'never' ? f.way : d.way,
+    partly: f.partly !== false,
+    overPct: num(f.overPct, LIMITS.extraPct, d.overPct),
+    personalPct: num(f.personalPct, LIMITS.rate, d.personalPct),
+    feePct: num(f.feePct, LIMITS.chargePct, d.feePct),
+    owed: num(f.owed, LIMITS.amount, d.owed),
+    loanPct: num(f.loanPct, LIMITS.rate, d.loanPct),
+    loanMonths: int(f.loanMonths, LIMITS.months, d.loanMonths),
+    chargePct: num(f.chargePct, LIMITS.chargePct, d.chargePct),
+  };
+}
+
 function sanitizeInsurance(i: Bag, d: PlannerState['insurance']): PlannerState['insurance'] {
   const months = int(i.months, LIMITS.months, d.months);
   return {
@@ -831,6 +922,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     },
     education: sanitizeEducation(bag(s.education), d.education),
     gold: sanitizeGold(bag(s.gold), d.gold),
+    deposit: sanitizeDeposit(bag(s.deposit), d.deposit),
     insurance: sanitizeInsurance(bag(s.insurance), d.insurance),
     fixed: sanitizeFixed(bag(s.fixed), d.fixed),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
@@ -1030,6 +1122,46 @@ export function toGold(g: PlannerState['gold']): {
       months: g.months,
       limitPct: g.limitPct,
     }),
+  };
+}
+
+export function toDeposit(f: PlannerState['deposit']): {
+  deposit: Deposit;
+  need: Need;
+  loans: OtherLoans;
+  own: OwnLoan;
+} {
+  const held = Math.min(f.held, f.months - 1);
+  const left = f.months - held;
+  const card = f.takes === 'held' ? f.heldPct : Math.min(f.heldPct, f.ratePct);
+  const amount = toPaise(f.need);
+  const fee = percentOf(amount, f.feePct);
+  return {
+    deposit: {
+      amount: toPaise(f.amount),
+      annualRatePct: f.ratePct,
+      months: f.months,
+      held,
+      brokenPct: Math.max(0, card - f.penaltyPct),
+      newPct: f.newPct,
+      taxPct: f.taxPct,
+    },
+    need: {
+      amount,
+      // A loan on the deposit has to end with it.
+      months: f.way === 'never' ? left : Math.min(f.back, left),
+      way: f.way === 'monthly' ? 'monthly' : 'once',
+    },
+    loans: {
+      borrow: { annualRatePct: f.ratePct + f.overPct, fee: 0 },
+      personal: { annualRatePct: f.personalPct, fee: fee + percentOf(fee, GST_PCT) },
+    },
+    own: {
+      principal: toPaise(f.owed),
+      annualRatePct: f.loanPct,
+      months: f.loanMonths,
+      chargePct: f.chargePct,
+    },
   };
 }
 

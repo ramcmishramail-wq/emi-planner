@@ -6,6 +6,7 @@ export type ToolId =
   | 'switch'
   | 'debts'
   | 'cant-pay'
+  | 'deposit'
   | 'compare'
   | 'no-cost'
   | 'education'
@@ -44,6 +45,11 @@ const GROUPS: readonly { name: string; tools: readonly Tool[] }[] = [
         id: 'cant-pay',
         name: 'Can’t pay an EMI',
         about: 'See what a break costs, what happens if you miss EMIs, and what to do first.',
+      },
+      {
+        id: 'deposit',
+        name: 'Break an FD',
+        about: 'See if it pays to break a fixed deposit, or if a loan on it is cheaper.',
       },
     ],
   },

@@ -4,6 +4,7 @@ export * from './calendar.ts';
 export * from './construction.ts';
 export * from './csv.ts';
 export * from './debts.ts';
+export * from './deposit.ts';
 export * from './education.ts';
 export * from './emi.ts';
 export * from './goal.ts';
