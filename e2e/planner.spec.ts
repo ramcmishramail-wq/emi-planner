@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 const TOOLS = [
   'Plan',
@@ -26,6 +26,13 @@ async function goTo(page: Page, name: string): Promise<void> {
   await tools(page)
     .getByRole('link', { name: new RegExp(`^${name}`) })
     .click();
+}
+
+/** Lets a test read what the page has copied. Firefox is told to allow it in the settings. */
+async function allowPasting(context: BrowserContext): Promise<void> {
+  const engine = context.browser()?.browserType().name();
+  if (engine === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  if (engine === 'webkit') await context.grantPermissions(['clipboard-read']);
 }
 
 let problems: string[];
@@ -160,7 +167,7 @@ test('every tool has its own address, and the back button returns to the last on
 });
 
 test('a tool can be opened in a tab of its own', async ({ page, context }, { project }) => {
-  test.skip(project.name === 'phone', 'There are no keys to hold down on a phone');
+  test.skip(!!project.use.isMobile, 'There are no keys to hold down on a phone');
   const opened = context.waitForEvent('page');
   await tools(page)
     .getByRole('link', { name: 'Rent or buy' })
@@ -170,7 +177,7 @@ test('a tool can be opened in a tab of its own', async ({ page, context }, { pro
 });
 
 test('the menu can be closed again, and is always within reach', async ({ page }, { project }) => {
-  test.skip(project.name === 'desktop', 'All tools fit on a wide screen');
+  test.skip(!project.use.isMobile, 'All tools fit on a wide screen');
   const menu = page.getByRole('dialog', { name: 'What do you want to do?' });
   const bar = page.getByRole('button', { name: 'All tools' });
   await bar.click();
@@ -182,7 +189,7 @@ test('the menu can be closed again, and is always within reach', async ({ page }
   await page.mouse.click(200, 20);
   await expect(menu).toBeHidden();
   // The bar stays in view at the end of a long page.
-  await page.mouse.wheel(0, 3000);
+  await page.evaluate(() => window.scrollTo(0, 3000));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
   await expect(bar).toBeInViewport();
   await goTo(page, 'Compare loans');
@@ -208,7 +215,7 @@ test.describe('sharing', () => {
 
   /** Leaves the user's own plan at 30 lakh and returns a link to one of 25 lakh. */
   async function makeLink(page: Page): Promise<string> {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowPasting(page.context());
     await amount(page).fill('25 lakh');
     await page.getByRole('button', { name: 'Copy link' }).click();
     await expect(page.getByText('Link copied')).toBeVisible();
@@ -264,7 +271,7 @@ test('nothing is sent to any other site', async ({ page }) => {
   );
   expect(blocked).toBe('blocked');
   // The browser logs the refusal as an error, which is the point of this test.
-  problems = problems.filter((p) => !p.includes('Content Security Policy'));
+  problems = problems.filter((p) => !/Content.Security.Policy|access control/.test(p));
 });
 
 test('the schedule opens by year and downloads', async ({ page }) => {
@@ -380,7 +387,7 @@ test.describe('checking a statement', () => {
   test('the example is overcharged, and the lender can be told', async ({ page, context }) => {
     await expect(result(page)).toContainText('the lender charged too much, by₹8,087');
     await expect(result(page)).toContainText('32 months checked against the repo rate plus 2.65%');
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowPasting(context);
     await page.getByRole('button', { name: 'Copy message' }).click();
     await expect(page.getByText('Copied')).toBeVisible();
     const message = await page.evaluate(() => navigator.clipboard.readText());
@@ -391,7 +398,7 @@ test.describe('checking a statement', () => {
   });
 
   test('a statement is checked, and never saved or shared', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowPasting(context);
     const link = async (): Promise<string> => {
       await page.getByRole('button', { name: 'Copy link' }).click();
       return page.evaluate(() => navigator.clipboard.readText());
@@ -432,7 +439,7 @@ test.describe('checking a statement', () => {
       buffer: Buffer.from(content),
     });
 
-  test('a PDF can be opened', async ({ page, browser }) => {
+  test('a PDF can be opened', async ({ page }) => {
     // Prints the example as a bank would, with dates and descriptions broken over several lines.
     const rows = (await box(page).inputValue()).split('\n').slice(1);
     const table = rows.map((row) => {
@@ -442,12 +449,15 @@ test.describe('checking a statement', () => {
       const cells = details?.startsWith('EMI') ? ['', amount] : [amount, ''];
       return `<tr><td>${[date, date, `${details} FOR LOAN ACCOUNT 0123456`, ...cells, `-${balance}`].join('<td>')}`;
     });
-    const printer = await browser.newPage();
+    // Only Chrome can print to a file.
+    const executablePath = process.env.CHROMIUM_PATH;
+    const chrome = await chromium.launch(executablePath ? { executablePath } : {});
+    const printer = await chrome.newPage();
     await printer.setContent(`<style>td { border: 1px solid; vertical-align: middle }
       tr { break-inside: avoid } td:nth-child(-n + 3) { width: 40px }</style>
       <h1>Example Bank</h1><table>${table.join('')}</table>`);
     const pdf = await printer.pdf({ format: 'A4' });
-    await printer.close();
+    await chrome.close();
     await open(page, 'statement.pdf', pdf);
     await expect(result(page)).toContainText('Your lender charged too much, by₹8,087');
     await expect(box(page)).toHaveValue(/^05 Apr 2024 05 Apr 2024 EMI RECEIVED FOR LOAN/m);
@@ -469,7 +479,7 @@ test.describe('checking a statement', () => {
   });
 
   test('a file can be dropped anywhere on the page', async ({ page }, { project }) => {
-    test.skip(project.name === 'phone', 'Files are not dragged on a phone');
+    test.skip(!!project.use.isMobile, 'Files are not dragged on a phone');
     const files = await page.evaluateHandle((text) => {
       const held = new DataTransfer();
       held.items.add(new File([text], 'statement.txt'));

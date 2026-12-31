@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, browsers]
   pull_request:
 
 permissions:
@@ -33,8 +33,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npx playwright install --with-deps chromium webkit firefox
+      - run: npm run test:e2e -- --trace off --retries 0 --reporter=line
       # The browser tests build the site. The same files are published, so what goes live was tested.
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
