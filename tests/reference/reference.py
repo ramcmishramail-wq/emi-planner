@@ -645,6 +645,125 @@ def fixed_or_floating(case):
     }
 
 
+def subsidy(case):
+    """A home loan that the government pays a part of, under PMAY-U 2.0."""
+    principal, months, first = case["principal"], case["months"], case["first"]
+    r = monthly(case["rate"])
+    share = Fraction(min(principal, 8 * LAKH), 8 * LAKH) * Fraction(min(months, 144), 144)
+    part = floor(36_000 * share) * 100
+
+    def run(yearly, lowers, until=10**6):
+        """Follows the loan month by month. `lowers` is what a payment lowers: "emi" or "tenure"."""
+        owed, end, month = principal, months, 0
+        emi = instalment(principal, case["rate"], months)
+        payments, spent, owing, interest = [], [], [], 0
+        while owed and month < until:
+            month += 1
+            added = (2 * owed * r.numerator + r.denominator) // (2 * r.denominator)
+            interest += added
+            owed += added
+            paid = owed if month == end else min(emi, owed)
+            owed -= paid
+            if month % 12 == 0 and yearly and owed:
+                extra = min(yearly, owed)
+                owed -= extra
+                paid += extra
+                if owed:
+                    end = min(end, month + months_needed(owed, case["rate"], emi))
+            if month >= first and (month - first) % 12 == 0 and len(payments) < 5:
+                comes = owed > Fraction(principal, 2)
+                payments.append([month, owed, comes])
+                if comes:
+                    owed -= part
+                    if lowers == "emi":
+                        emi = instalment(owed, case["rate"], end - month)
+                    else:
+                        end = min(end, month + months_needed(owed, case["rate"], emi))
+            spent.append(paid)
+            owing.append(owed)
+        # Nothing is owed any more when the others would have come.
+        payments += [[first + 12 * k, 0, False] for k in range(len(payments), 5)]
+        got = part * sum(comes for _, _, comes in payments)
+        if month < 60:
+            # Closed within five years, so the borrower has to give everything back.
+            got = 0
+        return {
+            "payments": payments,
+            "months": month,
+            "interest": interest,
+            "subsidy": got,
+            "spent": spent,
+            "owing": owing,
+        }
+
+    def most(lowers):
+        """The most to prepay a year, in thousands, for which as much comes as without prepaying."""
+        everything = run(0, lowers, 73)["subsidy"]
+        best = 0
+        for step in (1_00_000_00, 10_000_00, 1_000_00) if everything else ():
+            while run(best + step, lowers, 73)["subsidy"] == everything:
+                best += step
+        return best
+
+    def wait(lowers, safe):
+        """The yearly return for which it is as good to prepay what is safe and to save the rest."""
+        now, later = run(case["yearly"], lowers), run(safe, lowers)
+        if now["subsidy"] == later["subsidy"]:
+            return None
+        last = max([60] + [month for month, _, comes in later["payments"] if comes])
+        at = lambda path, i: path[i] if i < len(path) else 0
+        # What each household spends in a month. What came off the loan early has to be given back.
+        costs = [list(run_["spent"]) for run_ in (now, later)]
+        if now["months"] < 60:
+            costs[0][-1] += part * sum(comes for _, _, comes in now["payments"])
+        behind = at(later["owing"], last - 1) - at(now["owing"], last - 1)
+
+        def ahead(pct):
+            grows = Decimal(1 + Decimal(pct) / 100) ** (Decimal(1) / 12)
+            bank = Decimal(0)
+            for i in range(last):
+                bank = bank * grows + at(costs[0], i) - at(costs[1], i)
+            return bank - behind
+
+        if ahead(0) >= 0:
+            return 0
+        low, high = Decimal(0), Decimal(100)
+        while high - low > Decimal(10) ** -10:
+            middle = (low + high) / 2
+            low, high = (low, middle) if ahead(middle) >= 0 else (middle, high)
+        return float(round(high, 8))
+
+    def way(lowers):
+        path, safe = run(case["yearly"], lowers), most(lowers)
+        return {
+            "payments": path["payments"],
+            "months": path["months"],
+            "interest": path["interest"],
+            "subsidy": path["subsidy"],
+            "spent": principal + path["interest"] - path["subsidy"],
+            "most": safe,
+            "wait": wait(lowers, safe),
+        }
+
+    # The sum behind the scheme's ceiling: 4% interest at its value on the first day, times 1.2.
+    lent, time = Decimal(min(principal, 8 * LAKH)), min(months, 144)
+    four, eight = Decimal(4) / 1200, Decimal("8.5") / 1200
+    due = lent * four / (1 - (1 + four) ** -time)
+    left = [lent * (1 + four) ** m - due * ((1 + four) ** m - 1) / four for m in range(time)]
+    value = sum(owed * four / (1 + eight) ** (m + 1) for m, owed in enumerate(left))
+    claim = case["claim"]
+    limits = {"income": 9 * LAKH, "principal": 25 * LAKH, "price": 35 * LAKH, "area": 120}
+    broken = [name for name, limit in limits.items() if {**case, **claim}[name] > limit]
+    broken += ["months"] * (months <= 60) + [x for x in ("ownsHouse", "hadHelp") if claim[x]]
+    return {
+        "part": part,
+        "byValue": min(1_80_000 * 100, paise(Fraction(value) * Fraction(6, 5))),
+        "broken": broken,
+        "emi": way("emi"),
+        "tenure": way("tenure"),
+    }
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -1782,6 +1901,77 @@ def fixed_rates(rng):
         yield "fixedRates", {**usual, **change}
 
 
+def subsidised_loans(rng):
+    """Home loans with the subsidy of PMAY-U 2.0: 50 random, 30 unusual."""
+    for _ in range(50):
+        yield "subsidies", {
+            "principal": rng.randrange(2_00_000, 26_00_000) * 100,
+            "rate": rng.randrange(7 * 20, 12 * 20) / 20,
+            "months": rng.randrange(61, 361),
+            "first": rng.randrange(1, 25),
+            "yearly": rng.choice([0, 0, rng.randrange(1_000, 5_00_000) * 100]),
+            "claim": {
+                "income": rng.randrange(2_00_000, 11_00_000) * 100,
+                "price": rng.randrange(10_00_000, 42_00_000) * 100,
+                "area": rng.randrange(250, 1400) / 10,
+                "ownsHouse": rng.random() < 0.2,
+                "hadHelp": rng.random() < 0.2,
+            },
+        }
+    most = {
+        "income": 9 * LAKH,
+        "price": 35 * LAKH,
+        "area": 120,
+        "ownsHouse": False,
+        "hadHelp": False,
+    }
+    usual = {
+        "principal": 20 * LAKH,
+        "rate": 8.5,
+        "months": 240,
+        "first": 6,
+        "yearly": 0,
+        "claim": most,
+    }
+    for change in [
+        {},
+        {"first": 1},
+        {"first": 12},
+        {"first": 24},
+        # Prepaying a little, just enough to lose a payment, and all at once.
+        {"yearly": 1_39_000_00},
+        {"yearly": 1_39_001_00},
+        {"yearly": 1_40_000_00},
+        {"yearly": 2 * LAKH},
+        {"yearly": 2 * LAKH, "first": 24},
+        {"yearly": 5 * LAKH},
+        {"yearly": 20 * LAKH},
+        {"yearly": 1},
+        # Loans at and around ₹8 lakh and 12 years, and the largest and the longest.
+        {"principal": 8 * LAKH, "months": 144},
+        {"principal": 8 * LAKH, "months": 144, "first": 12, "yearly": 20_000_00},
+        {"principal": 8 * LAKH - 1, "months": 143},
+        {"principal": 8 * LAKH + 1, "months": 145},
+        {"principal": 25 * LAKH, "months": 480},
+        {"principal": 25 * LAKH + 1, "claim": {**most, "income": 9 * LAKH + 1, "area": 120.01}},
+        # So short that payments are lost, or that they end the loan within five years.
+        {"principal": 8 * LAKH, "months": 120},
+        {"principal": 8 * LAKH, "months": 72},
+        {"principal": 8 * LAKH, "months": 61},
+        {"principal": 8 * LAKH, "months": 61, "yearly": 5_000_00},
+        {"months": 61},
+        {"months": 61, "first": 24, "yearly": 50_000_00},
+        # Without interest. In the second one, exactly half is owed when the first payment is due.
+        {"rate": 0, "yearly": 7 * LAKH},
+        {"rate": 0, "principal": 62_000_00, "months": 62, "first": 12, "yearly": 19_000_00},
+        {"rate": 60, "months": 180, "yearly": 1 * LAKH},
+        {"rate": 8.1275, "principal": 12_34_567_89, "months": 199, "yearly": 1_23_456_78},
+        {"principal": SMALLEST, "months": 61},
+        {"principal": SMALLEST, "months": 480, "rate": 13.92, "yearly": 100_00},
+    ]:
+        yield "subsidies", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1830,6 +2020,7 @@ SOLVE = {
     "parkings": parking,
     "insurances": insurance,
     "fixedRates": fixed_or_floating,
+    "subsidies": subsidy,
 }
 
 
@@ -1846,6 +2037,7 @@ def cases():
         parked_savings(rng),
         insured_loans(rng),
         fixed_rates(rng),
+        subsidised_loans(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out

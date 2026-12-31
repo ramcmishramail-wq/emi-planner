@@ -16,6 +16,7 @@ import { OverdraftTab } from './OverdraftTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
 import { RentBuyTab } from './RentBuyTab.tsx';
 import { StatementTab } from './StatementTab.tsx';
+import { SubsidyTab } from './SubsidyTab.tsx';
 import { nameOf, TOOL_IDS, Tools, type ToolId } from './Tools.tsx';
 import { TransferTab } from './TransferTab.tsx';
 
@@ -46,6 +47,7 @@ export const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   fixed: FixedTab,
   afford: AffordTab,
   rent: RentBuyTab,
+  subsidy: SubsidyTab,
   build: ConstructionTab,
   overdraft: OverdraftTab,
 };

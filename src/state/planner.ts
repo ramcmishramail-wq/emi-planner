@@ -36,6 +36,8 @@ import {
   type RateOffers,
   type RefundRule,
   type RepoPeriod,
+  type SubsidisedLoan,
+  type SubsidyClaim,
   type TaxHome,
   type TaxOwner,
   type StudyOptions,
@@ -193,6 +195,24 @@ export interface PlannerState extends LoanPlan {
     /** After how long the ways are compared. */
     years: number;
   };
+  subsidy: {
+    /** What the whole family earns in a year. */
+    income: number;
+    price: number;
+    /** Carpet area of the home, in square metres. */
+    area: number;
+    ownsHouse: boolean;
+    hadHelp: boolean;
+    amount: number;
+    ratePct: number;
+    months: number;
+    /** The EMI with which the government's first payment comes. */
+    firstWith: number;
+    /** What its payments lower. */
+    adjust: Adjust;
+    /** What the user means to prepay every year. */
+    yearly: number;
+  };
   afford: {
     income: number;
     existingEmis: number;
@@ -287,6 +307,8 @@ export const LIMITS = {
   goldPrice: { min: 100, max: 1e5 },
   goldMonths: { min: 1, max: 60 },
   goldLimitPct: { min: 10, max: 85 },
+  area: { min: 1, max: 10_000 },
+  firstWith: { min: 1, max: 24 },
 } as const;
 
 export const MAX_LIST = 12;
@@ -440,6 +462,19 @@ export function defaultState(today: Date): PlannerState {
       returnPct: 4.5,
       reserve: 2_00_000,
       years: 10,
+    },
+    subsidy: {
+      income: 7_20_000,
+      price: 30_00_000,
+      area: 60,
+      ownsHouse: false,
+      hadHelp: false,
+      amount: 20_00_000,
+      ratePct: 8.5,
+      months: 240,
+      firstWith: 6,
+      adjust: 'emi',
+      yearly: 0,
     },
     afford: {
       income: 1_20_000,
@@ -619,6 +654,22 @@ function sanitizeOverdraft(o: Bag, d: PlannerState['overdraft']): PlannerState['
   };
 }
 
+function sanitizeSubsidy(u: Bag, d: PlannerState['subsidy']): PlannerState['subsidy'] {
+  return {
+    income: num(u.income, LIMITS.money, d.income),
+    price: num(u.price, LIMITS.money, d.price),
+    area: num(u.area, LIMITS.area, d.area),
+    ownsHouse: u.ownsHouse === true,
+    hadHelp: u.hadHelp === true,
+    amount: num(u.amount, LIMITS.amount, d.amount),
+    ratePct: num(u.ratePct, LIMITS.rate, d.ratePct),
+    months: int(u.months, LIMITS.months, d.months),
+    firstWith: int(u.firstWith, LIMITS.firstWith, d.firstWith),
+    adjust: u.adjust === 'tenure' ? 'tenure' : 'emi',
+    yearly: num(u.yearly, LIMITS.money, d.yearly),
+  };
+}
+
 /**
  * Rebuilds a state from untrusted data: a shared link, or storage written by an
  * older version. Any field that is missing or out of range falls back to its default.
@@ -723,6 +774,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     fixed: sanitizeFixed(bag(s.fixed), d.fixed),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     overdraft: sanitizeOverdraft(bag(s.overdraft), d.overdraft),
+    subsidy: sanitizeSubsidy(bag(s.subsidy), d.subsidy),
     afford: {
       income: num(afford.income, LIMITS.money, d.afford.income),
       existingEmis: num(afford.existingEmis, LIMITS.money, d.afford.existingEmis),
@@ -956,6 +1008,24 @@ export const toParking = (o: PlannerState['overdraft']): Parking => ({
   monthly: toPaise(o.monthly),
   returnPct: o.returnPct,
   reserve: toPaise(o.reserve),
+});
+
+export const toSubsidyClaim = (u: PlannerState['subsidy']): SubsidyClaim => ({
+  income: toPaise(u.income),
+  principal: toPaise(u.amount),
+  price: toPaise(u.price),
+  area: u.area,
+  months: u.months,
+  ownsHouse: u.ownsHouse,
+  hadHelp: u.hadHelp,
+});
+
+export const toSubsidisedLoan = (u: PlannerState['subsidy']): SubsidisedLoan => ({
+  principal: toPaise(u.amount),
+  annualRatePct: u.ratePct,
+  months: u.months,
+  firstWith: u.firstWith,
+  yearly: toPaise(u.yearly),
 });
 
 export function toTax(

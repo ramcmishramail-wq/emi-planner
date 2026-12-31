@@ -23,8 +23,10 @@ import {
   ifPriceFalls,
   insureLoan,
   monthClear,
+  meetsRule,
   monthsFor,
   mostOn,
+  mostToPrepay,
   movesBy,
   noCostEmi,
   parkSavings,
@@ -36,10 +38,15 @@ import {
   repeats,
   repoLinked,
   reserveToPark,
+  returnToWait,
   shareToPark,
+  SUBSIDY_RULES,
+  subsidyByValue,
+  subsidyPayment,
   taxByYear,
   waysToFirstEmi,
   winsFrom,
+  withSubsidy,
   type Adjust,
   type Carats,
   type ConstructionMode,
@@ -324,6 +331,39 @@ describe('the engine agrees with a separate implementation', () => {
       const start = starts.find((s) => s.from === from);
       expect(Math.abs((start?.saves ?? NaN) - Number(saves))).toBeLessThanOrEqual(2);
       expect(start?.repoPct).toBe(repoPct);
+    }
+  });
+
+  it.each(reference.subsidies.map((c, i) => [i, c] as const))('subsidy %i', (_, c) => {
+    const { input, expect: want } = c;
+    const { principal, months, claim } = input;
+    const broken = SUBSIDY_RULES.filter(
+      (rule) => !meetsRule({ ...claim, principal, months }, rule),
+    );
+    expect(broken.sort()).toEqual(want.broken.sort());
+    expect(subsidyPayment(principal, months)).toBe(want.part);
+    near(subsidyByValue(principal, months), want.byValue);
+    const loan = {
+      principal,
+      annualRatePct: input.rate,
+      months,
+      firstWith: input.first,
+      yearly: input.yearly,
+    };
+    for (const way of ['emi', 'tenure'] as const) {
+      const { payments, schedule, subsidy, spent } = withSubsidy(loan, way);
+      const { wait, ...rest } = want[way];
+      expect({
+        payments: payments.map(({ month, owed, comes }) => [month, owed, comes]),
+        months: schedule.months,
+        interest: schedule.totalInterest,
+        subsidy,
+        spent: spent.reduce((total, x) => total + x, 0),
+        most: mostToPrepay(loan, way),
+      }).toEqual(rest);
+      const got = returnToWait(loan, way);
+      if (wait === null) expect(got).toBeNull();
+      else expect(got).toBeCloseTo(wait, 6);
     }
   });
 

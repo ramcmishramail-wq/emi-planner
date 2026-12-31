@@ -21,5 +21,6 @@ export * from './repo.ts';
 export * from './schedule.ts';
 export * from './shock.ts';
 export * from './statement.ts';
+export * from './subsidy.ts';
 export * from './tax.ts';
 export * from './transfer.ts';

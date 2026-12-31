@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,120 cases: 650 random ones, and 470 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,200 cases: 700 random ones, and 500 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -23,6 +23,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
+- [Home loan subsidy](#home-loan-subsidy)
 - [Overdraft home loans](#overdraft-home-loans)
 - [Tax](#tax)
 
@@ -342,6 +343,47 @@ The lead of buying is therefore
 which is what the table "Where the difference comes from" shows. "What it takes for buying to win" changes one figure at a time, the price growth or the rent, until the lead is zero.
 
 > **Example.** An ₹80 lakh home with ₹20 lakh down, at 8.5% for 20 years, 7% duty and ₹4,000 of upkeep, or the same home at a rent of ₹25,000. Prices, rent and upkeep rise 5% a year, savings grow 7%, selling costs 2%, and the profit is taxed at 13%. After 10 years the buyer has ₹80.24 lakh and the renter ₹95.45 lakh. Buying would win if prices rose by 6.4% a year.
+
+## Home loan subsidy
+
+The government pays part of the home loan of a family that buys or builds its first pucca house. This is the Interest Subsidy Scheme of PMAY-U 2.0, and its [guidelines](https://pmay-urban.gov.in/uploads/guidelines/Operational-Guidelines-of-PMAY-U-2.pdf) set the rules. The numbers in brackets are their paragraphs.
+
+**Who can get it.** The family earns ₹9 lakh a year or less (5.4.2). The loan is ₹25 lakh or less, the home costs ₹35 lakh or less, and its carpet area is 120 square metres or less (5.4.4). The loan runs for more than five years (5.4.3). Nobody in the family owns a pucca house anywhere in India (3.1), or got one from a government scheme in the last 20 years (3.2).
+
+**How much.** Five yearly payments of ₹36,000, which is ₹1,80,000, on a loan of ₹8 lakh or more over 12 years or more. A smaller or a shorter loan gets less, "pro rata". The planner takes that at its word. With $P$ in lakh and no more than 8, and $n$ in months and no more than 144, each payment is
+
+$$₹36,000 \times \frac{P}{8} \times \frac{n}{144}$$
+
+without the paise.
+
+For a smaller loan, no other reading is possible. For a shorter one there is, because the scheme found its ceiling in another way: it takes the interest at 4% on ₹8 lakh over 12 years, and discounts each month's part to the first day at 8.5% a year. That is worth ₹1,50,240, which the scheme rounds to ₹1.5 lakh. It then pays 1.2 times as much, because it pays over five years. The same sum over 10 years would give ₹31,302 a payment, and not ₹30,000. The page counts on the lower figure and shows both.
+
+**When.** You choose the EMI with which the first payment comes. The others follow every 12 EMIs. Each comes off what you owe, right after that EMI. It only comes if you then owe more than half of what you borrowed (5.4.10). If you don't, it is lost, and so are the ones after it.
+
+**What it does.** Either the EMI is worked out again for the months that are left, or it stays and the loan ends sooner, as with a [prepayment](#prepayments-and-emi-increases). What you pay less in all is the subsidy and the interest it saves.
+
+**Five years.** If the loan closes before its 60th EMI, the government takes back all that it paid. The five years start when the lender first pays out (4.10), which is a month before the first EMI.
+
+**Prepaying.** What you prepay goes in with every 12th EMI and ends the loan sooner. If a payment comes with the same EMI, yours goes first. The page looks for the most you can prepay a year, in steps of ₹1,000, and still get as much as without prepaying.
+
+If you want to prepay more than that, it compares two ways. One prepays all of it and loses a part of the subsidy. The other prepays only what is safe, keeps the rest in the bank, and adds it to the loan after five years, or after the last payment if that comes later. Both spend the same every month. The page gives the yearly return on savings, after tax, at which both then owe the same. If the bank pays more than that, waiting is better.
+
+> **Example.** ₹20 lakh at 8.5% for 20 years, with the first payment after 6 months:
+>
+> |                | Without it | EMI goes down |  EMI stays |
+> | -------------- | ---------: | ------------: | ---------: |
+> | EMI at the end |    ₹17,357 |       ₹15,702 |    ₹17,357 |
+> | Months         |        240 |           240 |        201 |
+> | Interest       | ₹21,65,345 |    ₹19,98,752 | ₹16,52,027 |
+> | You pay in all | ₹41,65,345 |    ₹38,18,752 | ₹34,72,027 |
+>
+> You can prepay ₹1,39,000 a year and still get every payment, or ₹1,28,000 if the EMI stays. If you prepay ₹2 lakh a year, the 5th payment is lost, because by then you owe only 35.68% of the loan. Prepaying ₹1,39,000 and keeping the rest in the bank is better if it earns more than 3.37% a year after tax.
+>
+> A short loan is down to half before the payments are over. On ₹8 lakh for 6 years, only 3 of the 5 payments of ₹18,000 come. On ₹8 lakh for 10 years, all five come if the EMI goes down, and four if it stays.
+>
+> [emiformula](https://emiformula.com/guides/pmay-subsidy-guide.html) works out the ₹20 lakh loan with a payment after every year and an EMI that stays. It closes after 202 months, and ₹4,88,200 of interest is saved. The planner gets 202 months and ₹4,88,124, because it rounds the EMI up. [Can Fin Homes](https://www.canfinhomes.com/websitedocuments/ef04e2ed-6273-45f8-8bae-35e60bb42a37.pdf), a lender, does the same at 9.05%. It saves about ₹1.73 lakh of interest if the EMI goes down, or ₹5.43 lakh if it stays, and the loan then ends after 16 years 8 months. The planner agrees.
+>
+> The older scheme, which ended in 2022, paid the value of the interest on the first day, all at once. The same sum, over 20 years at a discount of 9%, gives the most that it paid: ₹2,67,280 for 6.5% on ₹6 lakh, ₹2,35,068 for 4% on ₹9 lakh, and ₹2,30,156 for 3% on ₹12 lakh. [IDBI Bank lists](https://www.idbi.bank.in/home-loan-pmay-clss.aspx) the same amounts, to the rupee.
 
 ## Overdraft home loans
 

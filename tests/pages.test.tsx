@@ -109,6 +109,79 @@ describe('every page makes sense whatever is typed', () => {
   );
 });
 
+describe('the PMAY subsidy', () => {
+  // Few random plans meet every rule of the scheme, so these always do.
+  const { subsidy } = defaults;
+  const eligible = fc.record({
+    amount: fc.oneof(fc.integer({ min: 1_000, max: 25_00_000 }), fc.constant(8_00_000)),
+    ratePct: fc.oneof(
+      fc.integer({ min: 0, max: 15_00 }).map((x) => x / 100),
+      fc.constantFrom(0, 0.01, 60),
+    ),
+    months: fc.integer({ min: 61, max: 480 }),
+    firstWith: fc.integer({ min: 1, max: 24 }),
+    adjust: fc.constantFrom('emi' as const, 'tenure' as const),
+    yearly: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 4_00_000 }), fc.nat(100_00_00_000)),
+  });
+  const words = (patch: Partial<PlannerState['subsidy']>): string =>
+    wordsOf('subsidy', { ...defaults, subsidy: { ...subsidy, ...patch } });
+
+  it(
+    'makes sense for every loan that can get it',
+    async () => {
+      await fc.assert(
+        fc.property(eligible, (loan) => {
+          const text = words(loan);
+          expect(text).toMatch(
+            /The government pays (?:₹[\d,]+ of your loan|Nothing because the loan)/,
+          );
+          expect(text).not.toMatch(BROKEN);
+          expect(text).not.toMatch(NO_DIFFERENCE);
+        }),
+        { numRuns: 3 * numRuns },
+      );
+    },
+    150 * numRuns,
+  );
+
+  it('says what stands in the way, and what would help', () => {
+    expect(words({ price: 36_00_000 })).toContain('Nothing because the home costs more than ₹35');
+    expect(words({ ownsHouse: true, hadHelp: true })).toContain('because 2 of the rules below');
+    expect(words({ ownsHouse: true })).not.toContain('it pays');
+    expect(words({ amount: 28_00_000 })).toMatch(/If you borrow ₹25 lakh, it pays ₹1,80,000/);
+    expect(words({ amount: 28_00_000 })).toMatch(/The other ₹3 lakh then has to come from your/);
+    expect(words({ months: 60 })).toMatch(/If you take 12 years to repay, it pays ₹1,80,000/);
+    // Closing the loan within five years would lose it all again.
+    expect(words({ months: 60 })).toContain('You can still repay sooner, after five years');
+    const late = words({ months: 60, firstWith: 24 });
+    expect(late).toContain('You can still repay sooner, once the last payment has come');
+  });
+
+  it('names the way that brings more', () => {
+    const small = { amount: 8_00_000, adjust: 'tenure' as const };
+    expect(words({ ...small, months: 144 })).not.toContain('it pays');
+    // The 5th payment is lost if it comes late and the EMI stays.
+    const late = words({ ...small, months: 144, firstWith: 12 });
+    expect(late).toContain('The 5th is lost, because you then owe half of the loan or less');
+    expect(late).toContain('If you let your EMI go down, it pays ₹1,80,000');
+    const short = words({ ...small, months: 72 });
+    expect(short).toContain('The last 2 are lost');
+    expect(short).toContain('You can prepay a year ₹21,000 without losing another payment');
+    expect(short).toMatch(/If you take 12 years to repay, it pays ₹1,80,000/);
+    expect(short).toContain('You can still repay sooner, after five years');
+  });
+
+  it('weighs prepaying against waiting', () => {
+    expect(words({ yearly: 1_39_000 })).not.toContain('costs you');
+    const more = words({ yearly: 2_00_000 });
+    expect(more).toMatch(/Prepaying ₹2 lakh a year costs you ₹36,000 of it/);
+    expect(more).toMatch(/if your savings earn more than 3.37% a year after tax/);
+    expect(words({ yearly: 1_40_000 })).toContain('better off whatever your savings earn');
+    // The last payment comes after five years here.
+    expect(words({ yearly: 2_00_000, firstWith: 24 })).toContain('once the last payment has come');
+  });
+});
+
 describe('two choices that come to the same', () => {
   it('your own lender matches the new one', () => {
     const { transfer } = defaults;

@@ -1,5 +1,13 @@
 # Changes
 
+## 2.4.0
+
+### Added
+
+- PMAY subsidy: whether the government pays part of your home loan under PMAY-U 2.0, and what that does to the loan. With the figures it opens with, ₹20 lakh at 8.5% for 20 years, it pays ₹1.8 lakh over five years. You then pay ₹3.47 lakh less in all if your EMI goes down, or ₹6.93 lakh less if it stays.
+- A payment comes only while you owe more than half of what you borrowed. The page shows how much you can prepay a year without losing one, and how much your savings have to earn for waiting to beat prepaying more. A short loan loses some too: on ₹8 lakh over 6 years, only 3 of the 5 payments come.
+- It checks your family, your home and your loan against the rules of the scheme. If one stands in your way, it says what would help. It also lists how to get the subsidy, and what would make you lose it.
+
 ## 2.3.0
 
 ### Added

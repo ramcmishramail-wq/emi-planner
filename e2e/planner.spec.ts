@@ -14,6 +14,7 @@ const TOOLS = [
   'Fixed or floating',
   'Afford a home',
   'Rent or buy',
+  'PMAY subsidy',
   'Home being built',
   'Overdraft loan',
 ];
@@ -795,6 +796,50 @@ test('copying a loan keeps the overdraft loan the dearer of the two', async ({ p
   await copy.click();
   await expect(usual).toHaveValue('8.5');
   await expect(overdraft).toHaveValue('8.75');
+});
+
+test('the PMAY subsidy shows what it saves, and what would lose it', async ({ page }) => {
+  await goTo(page, 'PMAY subsidy');
+  await expect(result(page)).toContainText('The government pays₹1,80,000of your loan, in 5 yearly');
+  await expect(result(page)).toContainText('You pay less in all₹3.47\u00a0lakh');
+  await expect(result(page)).toContainText('You can prepay a year₹1.39\u00a0lakh');
+  const ways = page.getByRole('region', { name: 'With and without the subsidy' });
+  await expect(ways.getByRole('row', { name: /^Debt-free in/ })).toHaveText(
+    'Debt-free in20 yr20 yr16 yr 9 mo',
+  );
+
+  await page.getByLabel('What you prepay a year').fill('2 lakh');
+  await expect(result(page)).toContainText('The government pays₹1,44,000of your loan, in 4 yearly');
+  await expect(result(page)).toContainText(
+    'better off if your savings earn more than 3.37% a year',
+  );
+  const payments = page.getByRole('region', { name: 'The five payments' });
+  await expect(payments.getByRole('row').last()).toHaveText('4 yr 6 mo₹7.14 lakh35.68%Nothing');
+
+  // This closes the loan within five years, and then all of it goes back.
+  await page
+    .getByLabel('When a payment comes')
+    .selectOption('My EMI stays, and the loan ends sooner');
+  await page.getByLabel('What you prepay a year').fill('5 lakh');
+  await expect(result(page)).toContainText('Nothingbecause the loan ends within five years');
+  await expect(page.getByText('All of it has to be paid back,')).toBeVisible();
+});
+
+test('a loan that gets no PMAY subsidy is told why, and what would help', async ({ page }) => {
+  await goTo(page, 'PMAY subsidy');
+  await page.getByLabel('Price of the home').fill('36 lakh');
+  await expect(result(page)).toContainText('Nothingbecause the home costs more than ₹35\u00a0lakh');
+  const rules = page.getByRole('region', { name: 'The rules, and what you have' });
+  await expect(rules.getByRole('row', { name: /^The home costs/ })).toHaveText(/₹36.lakhNo$/);
+  await expect(page.getByRole('heading', { name: 'When the payments come' })).toBeHidden();
+
+  await page.getByLabel('Price of the home').fill('32 lakh');
+  await page.getByRole('button', { name: 'Copy my loan from Plan' }).click();
+  await expect(page.getByLabel('Loan amount')).toHaveValue('50,00,000');
+  await expect(result(page)).toContainText('If you borrow ₹25\u00a0lakh, it pays ₹1,80,000.');
+  await page.getByLabel('Loan amount').fill('24 lakh');
+  await page.getByRole('group', { name: 'Time to repay' }).getByLabel('Years').fill('5');
+  await expect(result(page)).toContainText('If you take 12\u00a0years to repay');
 });
 
 test('stages with decimals can add up to exactly 100%', async ({ page }) => {

@@ -22,10 +22,12 @@ import {
   grown,
   ifPriceFalls,
   insureLoan,
+  interestToday,
   MINIMUMS,
   monthlyInterest,
   monthsFor,
   mostOn,
+  mostToPrepay,
   movesBy,
   noCostEmi,
   parkSavings,
@@ -38,17 +40,23 @@ import {
   replayRepo,
   repoLinked,
   reserveToPark,
+  returnToWait,
   shareToPark,
+  subsidyByValue,
+  subsidyPayment,
   toPaise,
   waysToFirstEmi,
   whenBuyingWins,
   winsFrom,
+  withoutSubsidy,
+  withSubsidy,
   worth,
   type Debt,
   type DebtPlan,
   type InsuredLoan,
   type LendersResult,
   type Loan,
+  type Paise,
   type Parking,
   type RateAdjust,
   type RateReplay,
@@ -64,6 +72,7 @@ import {
   toInsured,
   toParking,
   toRateOffers,
+  toSubsidisedLoan,
 } from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
@@ -417,6 +426,84 @@ describe('the examples in docs/method.md', () => {
       says(`The floating rate costs ${inr(floating)} if it stays`);
       const rising = compareRates(theirs, (emi) => 0.25 * Math.floor((emi - 1) / 12));
       says(`and ${inr(rising.floating)} if it rises by a quarter of a point every year`);
+    });
+  });
+
+  describe('the home loan subsidy, which is also what the planner opens with', () => {
+    const helped = toSubsidisedLoan(defaultState(new Date()).subsidy);
+    const eightLakh = { ...helped, principal: toPaise(8_00_000) };
+    const paid = (spent: readonly number[]): number => spent.reduce((sum, x) => sum + x, 0);
+    const comes = (months: number, adjust: 'emi' | 'tenure'): number =>
+      withSubsidy({ ...eightLakh, months }, adjust).payments.filter((p) => p.comes).length;
+
+    it('the sum behind its ceiling', () => {
+      const today = interestToday(toPaise(8_00_000), 4, 144, 8.5);
+      says(`That is worth ${inr(today)}, which the scheme rounds to ₹1.5 lakh`);
+      const [value, count] = [subsidyByValue(eightLakh.principal, 120), 120];
+      says(`would give ${inr(value / 5)} a payment`);
+      says(`and not ${inr(subsidyPayment(eightLakh.principal, count))}`);
+      const older = (rupees: number, ratePct: number): string =>
+        `${inr(interestToday(toPaise(rupees), ratePct, 240, 9))} for ${pct(ratePct)} on ${inrShort(toPaise(rupees))}`;
+      says(`${older(6_00_000, 6.5)}, ${older(9_00_000, 4)}, and ${older(12_00_000, 3)}.`);
+    });
+
+    it('both ways to use it', () => {
+      const [before, lower, same] = [
+        withoutSubsidy(helped),
+        withSubsidy(helped, 'emi'),
+        withSubsidy(helped, 'tenure'),
+      ];
+      const after = [before, lower.schedule, same.schedule];
+      const row = (name: string, cells: (string | number)[]): void =>
+        says(`| ${name} | ${cells.join(' | ')} |`);
+      row(
+        'EMI at the end',
+        after.map(({ rows }) => inr(rows.at(-2)?.emi ?? 0)),
+      );
+      row(
+        'Months',
+        after.map(({ months }) => months),
+      );
+      row(
+        'Interest',
+        after.map(({ totalInterest }) => inr(totalInterest)),
+      );
+      row('You pay in all', [before.totalPaid, paid(lower.spent), paid(same.spent)].map(inr));
+    });
+
+    it('prepaying it', () => {
+      const [lower, same] = [mostToPrepay(helped, 'emi'), mostToPrepay(helped, 'tenure')];
+      says(`You can prepay ${inr(lower)} a year and still get every payment`);
+      says(`or ${inr(same)} if the EMI stays`);
+      const faster = { ...helped, yearly: toPaise(2_00_000) };
+      const { payments } = withSubsidy(faster, 'emi');
+      expect(payments.map((p) => p.comes)).toEqual([true, true, true, true, false]);
+      const share = ((payments[4]?.owed ?? 0) / helped.principal) * 100;
+      says(`the 5th payment is lost, because by then you owe only ${pct(share)} of the loan`);
+      says(`if it earns more than ${pct(returnToWait(faster, 'emi') ?? 0)} a year after tax`);
+    });
+
+    it('on short loans', () => {
+      const each = inr(subsidyPayment(eightLakh.principal, 72));
+      says(`for 6 years, only ${comes(72, 'emi')} of the 5 payments of ${each} come`);
+      expect([comes(120, 'emi'), comes(120, 'tenure')]).toEqual([5, 4]);
+      says('for 10 years, all five come if the EMI goes down, and four if it stays');
+    });
+
+    it('as worked out by emiformula and by Can Fin Homes', () => {
+      const yearly = { ...helped, firstWith: 12 };
+      const saved = (ratePct: number, adjust: 'emi' | 'tenure'): [Paise, number] => {
+        const theirs = { ...yearly, annualRatePct: ratePct };
+        const { schedule } = withSubsidy(theirs, adjust);
+        return [withoutSubsidy(theirs).totalInterest - schedule.totalInterest, schedule.months];
+      };
+      const [interest, months] = saved(8.5, 'tenure');
+      says(`The planner gets ${months} months and ${inr(interest)}, because it rounds the EMI up`);
+      // They cut the first figure off after two decimals of a lakh.
+      const [lower] = saved(9.05, 'emi');
+      expect(Math.abs(lower - toPaise(1_73_000))).toBeLessThan(toPaise(1_000));
+      const [same, after] = saved(9.05, 'tenure');
+      says(`or ${inrShort(same)} if it stays, and the loan then ends after ${duration(after)}`);
     });
   });
 

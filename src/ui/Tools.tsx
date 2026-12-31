@@ -13,6 +13,7 @@ export type ToolId =
   | 'fixed'
   | 'afford'
   | 'rent'
+  | 'subsidy'
   | 'build'
   | 'overdraft';
 
@@ -80,6 +81,11 @@ const GROUPS: readonly { name: string; tools: readonly Tool[] }[] = [
         about: 'Find the highest price your income and savings can reach.',
       },
       { id: 'rent', name: 'Rent or buy', about: 'See which leaves you with more, year by year.' },
+      {
+        id: 'subsidy',
+        name: 'PMAY subsidy',
+        about: 'See if the government pays part of your loan, and how to keep it.',
+      },
       {
         id: 'build',
         name: 'Home being built',

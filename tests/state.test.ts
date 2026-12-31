@@ -28,7 +28,10 @@ import {
   toInsured,
   toParking,
   toRateOffers,
+  toSubsidisedLoan,
+  toSubsidyClaim,
   toTax,
+  type PlannerState,
 } from '../src/state/planner.ts';
 
 const defaults = defaultState(new Date(2026, 11, 30));
@@ -410,6 +413,54 @@ describe('a fixed or a floating rate', () => {
       endsAfter: 481,
     };
     expect(sanitize({ fixed: broken }, defaults).fixed).toEqual(defaults.fixed);
+  });
+});
+
+describe('the PMAY subsidy', () => {
+  it('becomes paise, for the rules and for the loan', () => {
+    expect(toSubsidyClaim({ ...defaults.subsidy, hadHelp: true })).toEqual({
+      income: 7_20_000_00,
+      principal: 20_00_000_00,
+      price: 30_00_000_00,
+      area: 60,
+      months: 240,
+      ownsHouse: false,
+      hadHelp: true,
+    });
+    expect(toSubsidisedLoan({ ...defaults.subsidy, yearly: 50_000 })).toEqual({
+      principal: 20_00_000_00,
+      annualRatePct: 8.5,
+      months: 240,
+      firstWith: 6,
+      yearly: 50_000_00,
+    });
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine: PlannerState['subsidy'] = {
+      ...defaults.subsidy,
+      area: 55.5,
+      ownsHouse: true,
+      adjust: 'tenure',
+      firstWith: 24,
+      yearly: 1_00_000,
+    };
+    const link = encodeState({ ...defaults, subsidy: mine });
+    expect(decodeState(link, defaults)?.subsidy).toEqual(mine);
+    const broken = {
+      income: -1,
+      price: '30 lakh',
+      area: 0,
+      ownsHouse: 'no',
+      hadHelp: 1,
+      amount: 999,
+      ratePct: 61,
+      months: 0,
+      firstWith: 25,
+      adjust: 'both',
+      yearly: null,
+    };
+    expect(sanitize({ subsidy: broken }, defaults).subsidy).toEqual(defaults.subsidy);
   });
 });
 
