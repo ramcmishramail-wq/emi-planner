@@ -563,6 +563,88 @@ def insurance(case):
     }
 
 
+def fixed_or_floating(case):
+    """What a floating and a fixed rate cost until the loan ends, and when the fixed one wins.
+
+    Both loans are followed month by month. When the rate of one changes, its EMI is worked out again
+    for the months that are left. EMIs are not rounded.
+    """
+    principal, months, end = case["principal"], case["months"], case["end"]
+    today, fixed = exact(case["floating"]), exact(case["fixed"])
+
+    def follow(rate_in):
+        """Interest paid, what is still owed and the last EMI, on a loan of one rupee."""
+        owed, interest, emi, r, rate = Decimal(1), Decimal(0), None, None, None
+        for month in range(1, end + 1):
+            if rate_in(month) != rate:
+                rate, left = rate_in(month), months - month + 1
+                r = Decimal(rate.numerator) / rate.denominator / 1200
+                growth = (1 + r) ** left
+                emi = owed * (r * growth / (growth - 1) if r else Decimal(1) / left)
+            interest += owed * r
+            owed += owed * r - emi
+        return [Fraction(x) * principal for x in (interest, owed, emi)]
+
+    def costs(moved):
+        """What both cost, if the floating rate has moved by some points when an EMI is due."""
+        floats = lambda month: max(Fraction(0), today + moved(month))
+        interest, _, emi = follow(floats)
+        fixed_interest, owed, _ = follow(lambda m: fixed if m <= case["fixedFor"] else floats(m))
+        ends_early = end < case["fixedFor"]
+        charge = paise(paise(owed) * exact(case["exit"]) * Fraction(118, 100_00)) if ends_early else 0
+        return paise(interest), paise(fixed_interest) + charge, charge, rupee_up(emi)
+
+    step = lambda points: lambda month: exact(points) if month > 3 else Fraction(0)
+
+    def saves(moved):
+        floating, other, _, _ = costs(moved)
+        return floating - other
+
+    def repo(day):
+        return [rate for changed, rate in REPO if changed <= day][-1]
+
+    def history(first, last):
+        """The RBI's moves from the start of one month to the end of another."""
+        start = date.fromisoformat(first + "-01")
+        over = months_later(date.fromisoformat(last + "-01"), 1)
+
+        def moved(month):
+            reset = months_later(start, (month - 1) // 3 * 3)
+            return repo(min(reset, over) - timedelta(1)) - repo(start - timedelta(1))
+
+        # Every month between two resets has the same answer.
+        known = {reset: moved(reset) for reset in range(1, end + 1, 3)}
+        return lambda month: known[(month - 1) // 3 * 3 + 1]
+
+    # The smallest rise, in hundredths of a point, with which the fixed rate costs no more.
+    lowest, highest = -ceil(today * 100), 100_00
+    wins = lambda hundredths: saves(step(Fraction(hundredths, 100))) >= 0
+    if wins(lowest):
+        wins_from = "always"
+    elif not wins(highest):
+        wins_from = "never"
+    else:
+        wins_from = bisect_left(range(lowest, highest + 1), True, key=wins) + lowest
+
+    # The loan begun in every month since April 2004 that it can be followed to its end from.
+    begun = []
+    month = date(2004, 4, 1)
+    while months_later(month, end - 1) <= REPO[-1][0]:
+        last = months_later(month, end - 1).strftime("%Y-%m")
+        first = month.strftime("%Y-%m")
+        begun.append((saves(history(first, last)), first, float(repo(month - timedelta(1)))))
+        month = months_later(month, 1)
+    return {
+        "step": costs(step(case["rise"])),
+        "replay": costs(history(case["from"], case["to"])),
+        "winsFrom": wins_from,
+        "begun": len(begun),
+        "won": sum(saved >= 50 for saved, _, _ in begun),
+        "total": sum(saved for saved, _, _ in begun),
+        "some": begun[:: max(1, len(begun) // 4)],
+    }
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -1630,6 +1712,76 @@ def insured_loans(rng):
         yield "insurances", {**usual, **change}
 
 
+def fixed_rates(rng):
+    """Loans at a fixed or a floating rate: 50 random, 30 unusual."""
+    for _ in range(50):
+        months = rng.randrange(12, 361)
+        floating = rng.randrange(7 * 20, 15 * 20) / 20
+        first = date(rng.randrange(2004, 2027), rng.randrange(4, 13), 1)
+        last = min(months_later(first, rng.randrange(0, 60)), date(2026, 12, 1))
+        yield "fixedRates", {
+            "principal": rng.randrange(2_00_000, 3_00_00_000) * 100,
+            "months": months,
+            "floating": floating,
+            "fixed": floating + rng.randrange(-10, 40) / 20,
+            "fixedFor": rng.choice([months, rng.randrange(1, months + 1)]),
+            "exit": rng.choice([0, 2, 2, 4]),
+            "end": rng.randrange(1, months + 1),
+            "rise": rng.randrange(-60, 100) / 20,
+            "from": first.strftime("%Y-%m"),
+            "to": last.strftime("%Y-%m"),
+        }
+    usual = {
+        "principal": 50 * LAKH,
+        "months": 240,
+        "floating": 8.5,
+        "fixed": 9.25,
+        "fixedFor": 60,
+        "exit": 2,
+        "end": 60,
+        "rise": 1,
+        "from": "2010-03",
+        "to": "2011-10",
+    }
+    for change in [
+        {},
+        # The loan ends before the rate can move, just after that, and around the end of the fixed time.
+        {"end": 1},
+        {"end": 3},
+        {"end": 3, "fixedFor": 3, "fixed": 8.45},
+        {"end": 4},
+        {"end": 59},
+        {"end": 61},
+        {"end": 240, "from": "2004-04", "to": "2026-12"},
+        {"end": 240, "fixedFor": 240, "from": "2008-10", "to": "2009-04"},
+        {"end": 84, "fixedFor": 240, "floating": 7.95, "fixed": 8.95, "from": "2008-10", "to": "2009-04"},
+        {"fixedFor": 1},
+        {"fixedFor": 3},
+        {"fixedFor": 4},
+        # Rates that are equal, or that the fixed one is below.
+        {"fixed": 8.5, "rise": 0},
+        {"fixed": 8.5, "end": 36},
+        {"fixed": 8.25, "rise": -0.25},
+        {"fixed": 0},
+        {"floating": 0, "rise": -1},
+        {"floating": 0, "fixed": 0, "exit": 0},
+        {"floating": 1, "fixed": 1.5, "rise": -3, "from": "2008-10", "to": "2009-04"},
+        {"floating": 8.515, "fixed": 9.1275, "rise": 0.01},
+        {"floating": 60, "fixed": 45, "rise": 40, "months": 480, "fixedFor": 480, "end": 200},
+        {"fixed": 60, "fixedFor": 240, "end": 12, "exit": 10},
+        # Nothing moved, or only once, or on two days of one month.
+        {"from": "2012-05", "to": "2012-12"},
+        {"from": "2026-12", "to": "2026-12"},
+        {"from": "2008-06", "to": "2008-06"},
+        # As long as the records go back, and a month longer.
+        {"months": 480, "fixedFor": 120, "end": 273},
+        {"months": 480, "fixedFor": 120, "end": 274},
+        {"months": 1, "fixedFor": 1, "end": 1, "principal": SMALLEST},
+        {"principal": LARGEST, "end": 100, "fixedFor": 120},
+    ]:
+        yield "fixedRates", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1677,6 +1829,7 @@ SOLVE = {
     "golds": gold,
     "parkings": parking,
     "insurances": insurance,
+    "fixedRates": fixed_or_floating,
 }
 
 
@@ -1692,6 +1845,7 @@ def cases():
         gold_loans(rng),
         parked_savings(rng),
         insured_loans(rng),
+        fixed_rates(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out

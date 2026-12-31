@@ -1,5 +1,19 @@
 # Changes
 
+## 2.3.0
+
+### Added
+
+- Fixed or floating: how far the floating rate would have to rise for a fixed rate to win. It counts the interest until the loan ends, and what the lender takes for ending it while the rate is fixed. With the figures it opens with, 8.5% or 9.25% fixed for five years, the floating rate has to rise by 0.8 points or more.
+- It shows what each rate would cost if the floating one stays, rises, falls, or does again what the RBI did in 2008, 2010, 2019 or 2022.
+- It begins your loan in every month since 2004, and counts how often the fixed rate would have won. That depended on where the RBI's rate stood: with the same figures, it won 38 times of 45 when the repo rate was under 5.5%, and twice in 91 times when it was over 6.5%.
+- The RBI's rate changes now go back to March 2004. Plan can replay two more periods: the ten rises of 2005 to 2008, and the six cuts that followed in 2008 and 2009.
+- Every tool is now also tested in the engines of Safari and Firefox before an update goes live.
+
+### Fixed
+
+- A replay of the RBI's changes rounded your rate to two decimals, so a loan at 8.125% was replayed from 8.13%.
+
 ## 2.2.0
 
 ### Added

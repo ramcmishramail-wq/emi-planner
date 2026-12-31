@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,040 cases: 600 random ones, and 440 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,120 cases: 650 random ones, and 470 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -19,6 +19,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Education loans](#education-loans)
 - [Gold loans](#gold-loans)
 - [Loan insurance](#loan-insurance)
+- [Fixed or floating](#fixed-or-floating)
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
@@ -97,7 +98,7 @@ Kept plans are compared by what each loan costs, its interest plus any prepaymen
 
 ## Replaying the RBI's rate changes
 
-The planner holds every change in the repo rate since March 2010. Each one has been checked against the RBI's own publications: the [Handbook of Statistics](https://rbi.org.in/Scripts/PublicationsView.aspx?id=23217) to February 2025, the [Annual Report](https://rbi.org.in/scripts/AnnualReportPublications.aspx?Id=1473) for the rest of 2025, and the [October](https://rbi.org.in/Scripts/BS_ViewBulletin.aspx?Id=24511) and [December](https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116) policies for 2026. To add a new change, put one line in [`src/engine/repo.ts`](../src/engine/repo.ts).
+The planner holds every change in the repo rate since March 2004. Before that, the rate came out of auctions. Each change has been checked against the RBI's own publications: its Handbook of Statistics for [2004 to 2006](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=15836) and [2007 to February 2025](https://rbi.org.in/Scripts/PublicationsView.aspx?id=23217), the [Annual Report](https://rbi.org.in/scripts/AnnualReportPublications.aspx?Id=1473) for the rest of 2025, and the [October](https://rbi.org.in/Scripts/BS_ViewBulletin.aspx?Id=24511) and [December](https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116) policies for 2026. To add a new change, put one line in [`src/engine/repo.ts`](../src/engine/repo.ts).
 
 The first month of the chosen period lines up with your next EMI. From there your rate moves by as many points as the repo rate did, and never below zero. A change reaches the loan at the first reset after the month the RBI made it in. Resets come every month or every three months, counted from your next EMI. Changes that fall before the same reset count as one.
 
@@ -281,6 +282,30 @@ The bank has to count its premium in the [APR](#apr-and-flat-rates). The page sh
 > A term plan of your own at ₹9,400 a year costs ₹94,000 by then. To match that, the bank could ask no more than ₹61,200. If you died, your own plan would repay the loan too, and leave your family ₹15 lakh.
 >
 > [moneykarma's example](https://moneykarma.com/blog/home-loan-insurance-mandatory-cost-term-plan/) is ₹60 lakh at 7.4% for 20 years, with a premium of ₹1,20,000 and no GST. They work out that it costs ₹2,30,253 over the whole loan. If the loan ends after eight years, ₹36,000 comes back by SBI Life's rule and ₹38,382 by HDFC Life's. The planner gets the same.
+
+## Fixed or floating
+
+The same loan is worked out at the floating rate and at the fixed one. What a rate costs is the interest you pay until the loan ends, plus what the lender takes for ending it early. What is still owed is repaid at that point, and is not a cost.
+
+- **The floating rate** is reset every three months, which is the longest that a bank may wait. So it can move at the 4th EMI, at the 7th, and so on. When it does, the EMI is worked out again and the tenure stays. The rate never goes below zero.
+- **The fixed rate** stays for as long as it is fixed. After that, this loan has the same rate as the other one, and a new EMI for what is still owed.
+- **The charge for ending the loan** is a share of what is still owed, plus GST of 18%. It counts only if the loan ends while its rate is fixed. Once the last EMI of that time is paid, there is no charge.
+
+As with [insurance](#loan-insurance), the costs are worked out with EMIs that are not rounded. Each cost is rounded to the paisa.
+
+**When the fixed rate wins.** The page looks for the smallest rise of the floating rate, in hundredths of a point, with which the fixed rate costs no more. The rise comes at the 4th EMI, all at once, and stays. If the fixed rate is the lower one, the floating rate has to fall before it can win. The page then says how far. If even 100 points are not enough, or no fall is, it says which rate costs less whatever happens.
+
+**Every month since 2004.** The page also begins the loan in every month since April 2004 for which the RBI's moves are known until the loan ends. The first EMI is paid in that month. From there, the floating rate moves by as many points as the repo rate did, at the first reset after the month the RBI moved it in. The two rates you typed stay as they are. Lenders asked for other rates in those years, so this shows what the RBI's moves would have done to your loan, and not what a loan cost then.
+
+The months are also sorted by where the repo rate stood on the day before they began: within half a point of today's, below that, or above it.
+
+> **Example.** A bank lends ₹50 lakh for 20 years at a floating rate of 8.5%, or at 9.25% fixed for five years. At the fixed rate the EMI is ₹45,794 instead of ₹43,392. If nothing changes, the fixed rate costs ₹1,87,216 more over the five years. It wins if the floating rate rises by 0.8 points or more. After a rise of one point, it saves ₹48,887.
+>
+> This loan could have begun in 214 months, from April 2004 to January 2022. The fixed rate would have won in 59 of them. The best was March 2010, just before 13 rises, when it would have saved ₹4.52 lakh. The worst was October 2008, just before six cuts, when it would have cost ₹7.51 lakh more. If the loan began with the repo rate under 5.5%, the fixed rate won 38 times of 45. If it began with a repo rate over 6.5%, it won twice in 91 times.
+>
+> If the loan ends after three years, ₹47,00,442 is still owed. The bank can take 2% of that, plus GST, which is ₹1,10,930.
+>
+> [realcostiq's example](https://realcostiq.com/in/blog/fixed-vs-floating-home-loan-india-2026-rate-hike-cycle/) is ₹75 lakh for 20 years, fixed at 8.9% or floating from 8.75%. They work out that the fixed rate costs ₹31,64,331 of interest in five years. The floating rate costs ₹31,08,185 if it stays, and ₹32,87,691 if it rises by a quarter of a point every year. The planner gets the same.
 
 ## Homes under construction
 

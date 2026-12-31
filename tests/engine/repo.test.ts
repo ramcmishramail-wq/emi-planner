@@ -21,12 +21,14 @@ describe('repo rate history', () => {
       if (!previous) return;
       expect(day > previous[0]).toBe(true);
       expect(rate).not.toBe(previous[1]);
-      // The RBI has never moved by more than 0.75 points at once in this period.
-      expect(Math.abs(rate - previous[1])).toBeLessThanOrEqual(0.7501);
+      // The RBI has never moved by more than a point at once since 2004.
+      expect(Math.abs(rate - previous[1])).toBeLessThanOrEqual(1);
     });
   });
 
   it('adds up the moves of a period', () => {
+    expect(repoMoves({ from: '2005-10', to: '2008-07' })).toEqual({ count: 10, points: 3 });
+    expect(repoMoves({ from: '2008-10', to: '2009-04' })).toEqual({ count: 6, points: -4.25 });
     expect(repoMoves(rise2010)).toEqual({ count: 13, points: 3.75 });
     expect(repoMoves(rise2022)).toEqual({ count: 6, points: 2.5 });
     expect(repoMoves(cuts2019)).toEqual({ count: 7, points: -2.5 });
@@ -63,6 +65,11 @@ describe('replaying a period', () => {
       [10, 10.75], // December
       [13, 11], // February
     ]);
+  });
+
+  it('keeps every decimal of the rate', () => {
+    const changes = replayRepo(8.125, rise2022, 3, 'emi');
+    expect(changes.map((c) => c.annualRatePct)).toEqual([9.025, 10.025, 10.375, 10.625]);
   });
 
   it('never takes the rate below zero', () => {

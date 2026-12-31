@@ -275,7 +275,8 @@ describe('a rate that follows the repo rate', () => {
     expect(repoRange(on('2025-09-06'), 3)).toEqual({ low: 5.5, high: 5.5 });
     expect(repoRange(on('2025-07-06'), 1)).toEqual({ low: 5.5, high: 5.5 });
     // Before the first change on record.
-    expect(repoRange(on('2009-01-01'), 3)).toEqual({ low: 4.75, high: 4.75 });
+    expect(repoRange(on('2004-03-30'), 3)).toEqual({ low: 7, high: 7 });
+    expect(repoRange(on('2004-03-31'), 3)).toEqual({ low: 6, high: 7 });
   });
 
   it('shows the cut that the example lender passed on late', () => {

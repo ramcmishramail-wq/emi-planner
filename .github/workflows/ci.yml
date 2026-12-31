@@ -7,9 +7,15 @@ on:
 permissions:
   contents: read
 
+# A newer push takes over, so that an older version can't be published after it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -26,13 +32,18 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Has every browser and what they need. The version has to be that of @playwright/test.
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --user 1001 --ipc=host --init
     strategy:
       fail-fast: false
       matrix:
         include:
-          - engine: chromium
+          - engine: chrome
             projects: --project=desktop --project=phone
-          - engine: webkit
+          - engine: safari
             projects: --project=safari --project=iphone
           - engine: firefox
             projects: --project=firefox
@@ -43,12 +54,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Every engine needs Chromium too. A test prints a statement with it, and then opens that.
-      - run: npx playwright install --with-deps chromium ${{ matrix.engine }}
       - run: npx playwright test ${{ matrix.projects }}
       # The browser tests build the site. The same files are published, so what goes live was tested.
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main' && matrix.engine == 'chromium'
+        if: github.ref == 'refs/heads/main' && matrix.engine == 'chrome'
         with:
           path: dist
 

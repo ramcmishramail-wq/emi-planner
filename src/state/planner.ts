@@ -33,6 +33,7 @@ import {
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
+  type RateOffers,
   type RefundRule,
   type RepoPeriod,
   type TaxHome,
@@ -151,6 +152,19 @@ export interface PlannerState extends LoanPlan {
     /** The month after which the loan ends. */
     endsAfter: number;
   };
+  fixed: {
+    amount: number;
+    months: number;
+    /** The floating rate today, and the fixed one that is offered. */
+    floatingPct: number;
+    ratePct: number;
+    /** For how long that rate is fixed. Null: as long as the loan runs. */
+    fixedMonths: number | null;
+    /** What the lender takes if the loan ends while its rate is fixed, before GST. */
+    exitPct: number;
+    /** The month after which the loan ends. */
+    endsAfter: number;
+  };
   transfer: {
     outstanding: number;
     currentRatePct: number;
@@ -233,11 +247,13 @@ export interface OfferState {
 
 /** Stretches of RBI history that can be replayed on a loan. */
 export const REPLAYS = {
+  rise2005: { from: '2005-10', to: '2008-07' },
   rise2010: { from: '2010-03', to: '2011-10' },
   rise2022: { from: '2022-05', to: '2023-02' },
+  cut2008: { from: '2008-10', to: '2009-04' },
   cut2019: { from: '2019-02', to: '2020-05' },
   cut2025: { from: '2025-02', to: '2025-12' },
-  all: { from: '2010-03', to: REPO_CHANGES.at(-1)?.[0].slice(0, 7) ?? '2010-03' },
+  all: { from: '2004-04', to: REPO_CHANGES.at(-1)?.[0].slice(0, 7) ?? '2004-04' },
 } satisfies Record<string, RepoPeriod>;
 export type ReplayId = keyof typeof REPLAYS;
 const isReplay = (value: unknown): value is ReplayId =>
@@ -394,6 +410,15 @@ export function defaultState(today: Date): PlannerState {
       extraPct: 0,
       yearly: 9_400,
       endsAfter: 120,
+    },
+    fixed: {
+      amount: 50_00_000,
+      months: 240,
+      floatingPct: 8.5,
+      ratePct: 9.25,
+      fixedMonths: 60,
+      exitPct: 2,
+      endsAfter: 60,
     },
     transfer: {
       outstanding: 40_00_000,
@@ -567,6 +592,19 @@ function sanitizeInsurance(i: Bag, d: PlannerState['insurance']): PlannerState['
   };
 }
 
+function sanitizeFixed(f: Bag, d: PlannerState['fixed']): PlannerState['fixed'] {
+  return {
+    amount: num(f.amount, LIMITS.amount, d.amount),
+    months: int(f.months, LIMITS.months, d.months),
+    floatingPct: num(f.floatingPct, LIMITS.rate, d.floatingPct),
+    ratePct: num(f.ratePct, LIMITS.rate, d.ratePct),
+    fixedMonths:
+      f.fixedMonths === null ? null : int(f.fixedMonths, LIMITS.months, d.fixedMonths ?? 60),
+    exitPct: num(f.exitPct, LIMITS.chargePct, d.exitPct),
+    endsAfter: int(f.endsAfter, LIMITS.months, d.endsAfter),
+  };
+}
+
 function sanitizeOverdraft(o: Bag, d: PlannerState['overdraft']): PlannerState['overdraft'] {
   return {
     amount: num(o.amount, LIMITS.amount, d.amount),
@@ -682,6 +720,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     education: sanitizeEducation(bag(s.education), d.education),
     gold: sanitizeGold(bag(s.gold), d.gold),
     insurance: sanitizeInsurance(bag(s.insurance), d.insurance),
+    fixed: sanitizeFixed(bag(s.fixed), d.fixed),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     overdraft: sanitizeOverdraft(bag(s.overdraft), d.overdraft),
     afford: {
@@ -897,6 +936,16 @@ export function toInsured(i: PlannerState['insurance']): { loan: InsuredLoan; en
     endsAfter: Math.min(i.endsAfter, i.months),
   };
 }
+
+export const toRateOffers = (f: PlannerState['fixed']): RateOffers => ({
+  principal: toPaise(f.amount),
+  months: f.months,
+  floatingPct: f.floatingPct,
+  fixedPct: f.ratePct,
+  fixedMonths: Math.min(f.fixedMonths ?? f.months, f.months),
+  exitPct: f.exitPct * (1 + GST_PCT / 100),
+  endsAfter: Math.min(f.endsAfter, f.months),
+});
 
 export const toParking = (o: PlannerState['overdraft']): Parking => ({
   principal: toPaise(o.amount),

@@ -1,8 +1,28 @@
 import { addMonths, dayNumber, monthsBetween, shiftMonths } from './calendar.ts';
 import type { RateAdjust, RateChange } from './schedule.ts';
 
-/** Every change in the RBI's policy repo rate since March 2010: the day, and the new rate in percent. */
+/**
+ * Every change in the RBI's repo rate since March 2004: the day, and the new rate in percent. Until
+ * then the rate came out of auctions, and the RBI did not set it.
+ */
 export const REPO_CHANGES: readonly (readonly [day: string, ratePct: number])[] = [
+  ['2004-03-31', 6],
+  ['2005-10-26', 6.25],
+  ['2006-01-24', 6.5],
+  ['2006-06-08', 6.75],
+  ['2006-07-25', 7],
+  ['2006-10-31', 7.25],
+  ['2007-01-31', 7.5],
+  ['2007-03-31', 7.75],
+  ['2008-06-12', 8],
+  ['2008-06-25', 8.5],
+  ['2008-07-30', 9],
+  ['2008-10-20', 8],
+  ['2008-11-03', 7.5],
+  ['2008-12-08', 6.5],
+  ['2009-01-05', 5.5],
+  ['2009-03-05', 5],
+  ['2009-04-21', 4.75],
   ['2010-03-19', 5],
   ['2010-04-20', 5.25],
   ['2010-07-02', 5.5],
@@ -54,7 +74,7 @@ export const REPO_CHANGES: readonly (readonly [day: string, ratePct: number])[] 
 ];
 
 /** The repo rate until the first change above. */
-const EARLIEST = 4.75;
+const EARLIEST = 7;
 
 export interface RepoPeriod {
   /** First and last month, 'YYYY-MM'. */
@@ -112,7 +132,7 @@ export function replayRepo(
     const { points } = repoMoves({ from: period.from, to: month });
     const elapsed = monthsBetween(period.from, month) + 1;
     const instalment = Math.ceil(elapsed / resetEvery) * resetEvery + 1;
-    const annualRatePct = Math.max(0, Math.round((startRatePct + points) * 100) / 100);
+    const annualRatePct = Math.max(0, Math.round((startRatePct + points) * 10_000) / 10_000);
     // Moves that share a reset count as one: only the last of them matters.
     changes.set(instalment, { month: instalment, annualRatePct, adjust });
   }

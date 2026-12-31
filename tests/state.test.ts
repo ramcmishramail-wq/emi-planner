@@ -27,6 +27,7 @@ import {
   toGold,
   toInsured,
   toParking,
+  toRateOffers,
   toTax,
 } from '../src/state/planner.ts';
 
@@ -375,6 +376,40 @@ describe('loan insurance', () => {
     expect(sanitize({ insurance: broken }, defaults).insurance).toEqual(defaults.insurance);
     const months = sanitize({ insurance: { months: 60, coverMonths: 999 } }, defaults).insurance;
     expect(months.coverMonths).toBe(60);
+  });
+});
+
+describe('a fixed or a floating rate', () => {
+  it('becomes paise, with GST on the charge, and ends no later than the loan', () => {
+    expect(toRateOffers(defaults.fixed)).toEqual({
+      principal: 50_00_000_00,
+      months: 240,
+      floatingPct: 8.5,
+      fixedPct: 9.25,
+      fixedMonths: 60,
+      exitPct: 2.36,
+      endsAfter: 60,
+    });
+    const short = toRateOffers({ ...defaults.fixed, months: 36 });
+    expect([short.fixedMonths, short.endsAfter]).toEqual([36, 36]);
+    // Fixed for as long as the loan runs.
+    expect(toRateOffers({ ...defaults.fixed, fixedMonths: null }).fixedMonths).toBe(240);
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine = { ...defaults.fixed, ratePct: 9.15, fixedMonths: null, endsAfter: 84 };
+    const link = encodeState({ ...defaults, fixed: mine });
+    expect(decodeState(link, defaults)?.fixed).toEqual(mine);
+    const broken = {
+      amount: 999,
+      months: 1.5,
+      floatingPct: '8.5',
+      ratePct: 61,
+      fixedMonths: 0,
+      exitPct: 11,
+      endsAfter: 481,
+    };
+    expect(sanitize({ fixed: broken }, defaults).fixed).toEqual(defaults.fixed);
   });
 });
 

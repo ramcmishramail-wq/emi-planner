@@ -10,6 +10,7 @@ export type ToolId =
   | 'education'
   | 'gold'
   | 'insurance'
+  | 'fixed'
   | 'afford'
   | 'rent'
   | 'build'
@@ -62,6 +63,11 @@ const GROUPS: readonly { name: string; tools: readonly Tool[] }[] = [
         id: 'insurance',
         name: 'Loan insurance',
         about: 'See what the bank’s insurance costs, against a term plan of your own.',
+      },
+      {
+        id: 'fixed',
+        name: 'Fixed or floating',
+        about: 'See how far rates have to rise for a fixed one to win.',
       },
     ],
   },

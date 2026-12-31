@@ -8,6 +8,7 @@ import { CompareTab } from './CompareTab.tsx';
 import { ConstructionTab } from './ConstructionTab.tsx';
 import { DebtsTab } from './DebtsTab.tsx';
 import { EducationTab } from './EducationTab.tsx';
+import { FixedTab } from './FixedTab.tsx';
 import { GoldTab } from './GoldTab.tsx';
 import { InsuranceTab } from './InsuranceTab.tsx';
 import { NoCostTab } from './NoCostTab.tsx';
@@ -42,6 +43,7 @@ export const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   education: EducationTab,
   gold: GoldTab,
   insurance: InsuranceTab,
+  fixed: FixedTab,
   afford: AffordTab,
   rent: RentBuyTab,
   build: ConstructionTab,

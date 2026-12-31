@@ -6,12 +6,16 @@ import {
   cheaper,
   checkInterest,
   compareLenders,
+  compareRates,
   costPct,
   costPerRupee,
   dayText,
   educationLoan,
   educationTax,
+  emiFor,
   evaluateOffer,
+  everyStart,
+  fixedSaves,
   flatToReducingPct,
   goldPlan,
   goldValue,
@@ -22,6 +26,7 @@ import {
   monthlyInterest,
   monthsFor,
   mostOn,
+  movesBy,
   noCostEmi,
   parkSavings,
   paymentNow,
@@ -37,6 +42,7 @@ import {
   toPaise,
   waysToFirstEmi,
   whenBuyingWins,
+  winsFrom,
   worth,
   type Debt,
   type DebtPlan,
@@ -45,12 +51,20 @@ import {
   type Loan,
   type Parking,
   type RateAdjust,
+  type RateReplay,
   type RentBuyInput,
   type StudyWay,
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
 import { duration, inr, inrShort, pct } from '../src/state/format.ts';
-import { defaultState, toEducation, toGold, toInsured, toParking } from '../src/state/planner.ts';
+import {
+  defaultState,
+  toEducation,
+  toGold,
+  toInsured,
+  toParking,
+  toRateOffers,
+} from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
 const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
@@ -352,6 +366,58 @@ describe('the examples in docs/method.md', () => {
       inr(theirs(refund).months[96]?.refund ?? 0);
     says(`it costs ${inr(theirs('none').months[240]?.cost ?? 0)} over the whole loan`);
     says(`${back('half')} comes back by SBI Life's rule and ${back('seventy')} by HDFC Life's`);
+  });
+
+  describe('a fixed or a floating rate, which is also what the planner opens with', () => {
+    const offers = toRateOffers(defaultState(new Date()).fixed);
+    const { principal, months, floatingPct, fixedPct, fixedMonths, endsAfter } = offers;
+
+    it('for the five years for which it is fixed', () => {
+      expect([months, fixedMonths, endsAfter]).toEqual([240, 60, 60]);
+      const [fixed, floating] = [fixedPct, floatingPct].map((r) => emiFor(principal, r, months));
+      says(`lends ${inrShort(principal)} for 20 years at a floating rate of ${pct(floatingPct)}`);
+      says(`or at ${pct(fixedPct)} fixed for five years`);
+      says(`the EMI is ${inr(fixed ?? 0)} instead of ${inr(floating ?? 0)}`);
+      const more = -fixedSaves(offers, movesBy(0));
+      says(`If nothing changes, the fixed rate costs ${inr(more)} more over the five years`);
+      says(`It wins if the floating rate rises by ${winsFrom(offers)} points or more`);
+      says(`After a rise of one point, it saves ${inr(fixedSaves(offers, movesBy(1)))}`);
+    });
+
+    it('begun in every month since 2004', () => {
+      const starts = everyStart(offers);
+      const won = (some: RateReplay[]): number => some.filter(({ saves }) => saves > 0).length;
+      const [worst, ...better] = [...starts].sort((a, b) => a.saves - b.saves);
+      const best = better.at(-1);
+      expect([starts[0]?.from, starts.at(-1)?.from]).toEqual(['2004-04', '2022-01']);
+      says(`could have begun in ${starts.length} months, from April 2004 to January 2022`);
+      says(`The fixed rate would have won in ${won(starts)} of them`);
+      expect([best?.from, worst?.from]).toEqual(['2010-03', '2008-10']);
+      says(`The best was March 2010, just before 13 rises`);
+      says(`when it would have saved ${inrShort(best?.saves ?? 0)}. The worst was October 2008`);
+      says(`just before six cuts, when it would have cost ${inrShort(-(worst?.saves ?? 0))} more`);
+      const low = starts.filter(({ repoPct }) => repoPct < 5.5);
+      const high = starts.filter(({ repoPct }) => repoPct > 6.5);
+      says(`under 5.5%, the fixed rate won ${won(low)} times of ${low.length}`);
+      expect(won(high)).toBe(2);
+      says(`over 6.5%, it won twice in ${high.length} times`);
+    });
+
+    it('ended after three years', () => {
+      const early = { ...offers, endsAfter: 36 };
+      const { exitCharge } = compareRates(early, movesBy(0));
+      says(`ends after three years, ${inr(exitCharge / 0.0236)} is still owed`);
+      says(`take 2% of that, plus GST, which is ${inr(exitCharge)}`);
+    });
+
+    it('as worked out by realcostiq', () => {
+      const theirs = { ...offers, principal: toPaise(75_00_000), floatingPct: 8.75, fixedPct: 8.9 };
+      const { fixed, floating } = compareRates(theirs, movesBy(0));
+      says(`the fixed rate costs ${inr(fixed)} of interest in five years`);
+      says(`The floating rate costs ${inr(floating)} if it stays`);
+      const rising = compareRates(theirs, (emi) => 0.25 * Math.floor((emi - 1) / 12));
+      says(`and ${inr(rising.floating)} if it rises by a quarter of a point every year`);
+    });
   });
 
   it('an overdraft loan, which is also what the planner opens with', () => {

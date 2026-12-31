@@ -15,7 +15,9 @@ import {
   equalReleases,
   evaluateOffer,
   compareLenders,
+  compareRates,
   evaluateTransfer,
+  everyStart,
   goldPlan,
   goldValue,
   ifPriceFalls,
@@ -23,6 +25,7 @@ import {
   monthClear,
   monthsFor,
   mostOn,
+  movesBy,
   noCostEmi,
   parkSavings,
   percentOf,
@@ -30,11 +33,13 @@ import {
   prepayOrInvest,
   readStatement,
   rentOrBuy,
+  repeats,
   repoLinked,
   reserveToPark,
   shareToPark,
   taxByYear,
   waysToFirstEmi,
+  winsFrom,
   type Adjust,
   type Carats,
   type ConstructionMode,
@@ -48,6 +53,8 @@ import {
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
+  type RateCosts,
+  type RateOffers,
 } from '../../src/engine/index.ts';
 import reference from './reference.json' with { type: 'json' };
 
@@ -282,6 +289,42 @@ describe('the engine agrees with a separate implementation', () => {
     near(theirs?.cost, want.bank);
     sameRate(apr, want.apr);
     expect(costPerRupee(loan, input.end)).toBeCloseTo(want.perRupee, 9);
+  });
+
+  it.each(reference.fixedRates.map((c, i) => [i, c] as const))('fixed rate %i', (_, c) => {
+    const { input, expect: want } = c;
+    const offers: RateOffers = {
+      principal: input.principal,
+      months: input.months,
+      floatingPct: input.floating,
+      fixedPct: input.fixed,
+      fixedMonths: input.fixedFor,
+      exitPct: input.exit * 1.18,
+      endsAfter: input.end,
+    };
+    const same = (got: RateCosts, costs: number[]): void => {
+      near(got.floating, costs[0]);
+      near(got.fixed, costs[1]);
+      near(got.exitCharge, costs[2]);
+      expect(got.lastEmi).toBe(costs[3]);
+    };
+    same(compareRates(offers, movesBy(input.rise)), want.step);
+    same(compareRates(offers, repeats(input)), want.replay);
+
+    const whatever = { always: -Infinity, never: Infinity } as Record<string, number>;
+    expect(winsFrom(offers)).toBe(whatever[want.winsFrom] ?? Number(want.winsFrom) / 100);
+
+    const starts = everyStart(offers);
+    expect(starts).toHaveLength(want.begun);
+    // Under half a rupee, neither of the two has won.
+    expect(starts.filter(({ saves }) => saves >= 50)).toHaveLength(want.won);
+    const total = starts.reduce((sum, { saves }) => sum + saves, 0);
+    expect(Math.abs(total - want.total)).toBeLessThanOrEqual(2 * want.begun);
+    for (const [saves, from, repoPct] of want.some) {
+      const start = starts.find((s) => s.from === from);
+      expect(Math.abs((start?.saves ?? NaN) - Number(saves))).toBeLessThanOrEqual(2);
+      expect(start?.repoPct).toBe(repoPct);
+    }
   });
 
   it.each(reference.homes.map((c, i) => [i, c] as const))('home %i', (_, c) => {

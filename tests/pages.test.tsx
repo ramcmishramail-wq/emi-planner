@@ -64,7 +64,10 @@ function another(value: unknown): fc.Arbitrary<unknown> {
     Object.fromEntries(Object.entries(value as object).map(([key, x]) => [key, another(x)])),
   );
 }
-const anyState = another(full).map((state) => sanitize(state, defaults));
+const wholeLoan = { ...full, fixed: { ...full.fixed, fixedMonths: null } };
+const anyState = fc
+  .oneof(another(full), another(wholeLoan))
+  .map((state) => sanitize(state, defaults));
 
 const nothing = (): void => undefined;
 function wordsOf(tool: (typeof TOOL_IDS)[number], state: PlannerState): string {
@@ -87,17 +90,23 @@ const BROKEN = /NaN|undefined|null|Infinity|∞|\[object|−\u2060?₹0(?![\d,.]
 const NO_DIFFERENCE =
   /₹0 (?:more|less|better off|worse off|of interest|this month)|another ₹0(?!,)/;
 
+const numRuns = Number(process.env.RUNS ?? 100);
+
 describe('every page makes sense whatever is typed', () => {
-  it.each(TOOL_IDS)('%s', async (tool) => {
-    await fc.assert(
-      fc.property(anyState, (state) => {
-        const words = wordsOf(tool, state);
-        expect(words).not.toMatch(BROKEN);
-        expect(words).not.toMatch(NO_DIFFERENCE);
-      }),
-      { numRuns: Number(process.env.RUNS ?? 100) },
-    );
-  });
+  it.each(TOOL_IDS)(
+    '%s',
+    async (tool) => {
+      await fc.assert(
+        fc.property(anyState, (state) => {
+          const words = wordsOf(tool, state);
+          expect(words).not.toMatch(BROKEN);
+          expect(words).not.toMatch(NO_DIFFERENCE);
+        }),
+        { numRuns },
+      );
+    },
+    50 * numRuns,
+  );
 });
 
 describe('two choices that come to the same', () => {

@@ -11,6 +11,7 @@ const TOOLS = [
   'Education loan',
   'Gold loan',
   'Loan insurance',
+  'Fixed or floating',
   'Afford a home',
   'Rent or buy',
   'Home being built',
@@ -707,6 +708,53 @@ test('insurance that is over before the loan leaves the family with a debt', asy
   await expect(result(page)).not.toContainText('before the loan does');
   await page.getByRole('button', { name: 'Copy my loan from Plan' }).click();
   await expect(result(page)).toContainText('ends 15\u00a0years before the loan does');
+});
+
+test('a fixed rate is weighed against a floating one', async ({ page }) => {
+  await goTo(page, 'Fixed or floating');
+  await expect(result(page)).toContainText('wins if the floating rate rises by0.8 pointsor more');
+  await expect(result(page)).toContainText(
+    '₹1.87\u00a0lakh moreif the loan ends after 5\u00a0years',
+  );
+  await expect(result(page)).toContainText('the fixed rate would have won59 of 214 times');
+  const moves = page.getByRole('region', { name: 'If the floating rate moves' });
+  await expect(moves.getByRole('row', { name: /^rises by 1 point/ })).toHaveText(
+    'rises by 1 point₹46,580₹48,887',
+  );
+  await expect(moves.getByRole('row', { name: /^repeats 2008 to 2009/ })).toContainText(
+    'down 4.25 points₹31,114',
+  );
+  const starts = page.getByRole('region', { name: 'By the repo rate at the start' });
+  await expect(starts.getByRole('row', { name: /^Over 6.5%/ })).toContainText('2 of 91');
+
+  await page.getByLabel('Floating rate today').fill('9.25');
+  await page.getByLabel('Fixed rate', { exact: true }).fill('9.15');
+  await expect(result(page)).toContainText('The floating rate wins only if it falls by0.11 points');
+  await expect(moves.getByRole('row', { name: /^stays as it is/ })).toContainText('₹45,794₹25,019');
+});
+
+test('a loan that ends while its rate is fixed has a charge to pay', async ({ page }) => {
+  await goTo(page, 'Fixed or floating');
+  await expect(result(page)).not.toContainText('for ending the loan early');
+  await page.getByLabel('It is fixed for').selectOption('As long as the loan runs');
+  await expect(page.getByRole('group', { name: 'The rate is fixed for' })).toBeHidden();
+  await expect(result(page)).toContainText('This counts ₹1,05,007 for ending the loan early.');
+  await expect(result(page)).toContainText('rises by1.24 points');
+  await page.getByLabel('Charge for ending it while the rate is fixed').fill('0');
+  await expect(result(page)).not.toContainText('for ending the loan early');
+
+  // Too long to look back at, and too short for the floating rate to move.
+  const [ends, tenure] = ['After', 'Time to repay'].map((name) =>
+    page.getByRole('group', { name }),
+  );
+  await tenure?.getByLabel('Years').fill('30');
+  await ends?.getByLabel('Years').fill('30');
+  await expect(page.getByText('look back at a loan that runs for 30\u00a0years')).toBeVisible();
+  await expect(result(page)).not.toContainText('Since 2004');
+  await ends?.getByLabel('Months').fill('3');
+  await ends?.getByLabel('Years').fill('0');
+  await expect(result(page)).toContainText('the loan ends before a floating rate can move');
+  await expect(page.getByRole('heading', { name: 'What the floating rate could do' })).toBeHidden();
 });
 
 test('an overdraft loan is weighed against the bank and against prepaying', async ({ page }) => {
