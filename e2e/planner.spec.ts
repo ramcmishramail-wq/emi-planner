@@ -48,6 +48,8 @@ test.beforeEach(async ({ page }) => {
     problems.push(`${m.text()} ${m.location().url}`);
   });
   await page.goto('/');
+  // On a slow computer, the page appears after it has loaded. A key pressed before that is lost.
+  await page.getByRole('main').waitFor();
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
@@ -204,7 +206,10 @@ test('the menu can be closed again, and is always within reach', async ({ page }
 
 test('the keyboard goes straight to a tool', async ({ page, browserName }) => {
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip the menu' })).toBeInViewport();
+  const skip = page.getByRole('link', { name: 'Skip the menu' });
+  await expect(skip).toBeFocused();
+  // Until then, all of it is cut away.
+  await expect(skip).toHaveCSS('clip-path', 'none');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   // Firefox stops at a column that scrolls, so that the arrow keys can move it.
