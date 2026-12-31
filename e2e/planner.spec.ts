@@ -40,7 +40,9 @@ test.beforeEach(async ({ page }) => {
   problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`${m.text()} ${m.location().url}`);
+    // Firefox reports it as an error if a test reloads the page while an icon is still loading.
+    if (m.type() !== 'error' || m.text().includes('A ServiceWorker intercepted')) return;
+    problems.push(`${m.text()} ${m.location().url}`);
   });
   await page.goto('/');
 });
