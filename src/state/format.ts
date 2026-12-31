@@ -19,13 +19,14 @@ export function inr(paise: Paise): string {
 export const isZero = (paise: Paise): boolean => Math.round(paise / 100) === 0;
 
 const trim = (value: number, digits: number): string => String(Number(value.toFixed(digits)));
+const grouped = (value: number): string => Number(value.toFixed(2)).toLocaleString('en-IN');
 
 /** Short form for headlines: ₹52.4 lakh, ₹1.25 crore. */
 export function inrShort(paise: Paise): string {
   const rupees = Math.abs(paise / 100);
   const sign = paise < 0 ? MINUS : '';
   // The cut-off sits below one crore so that 99.996 lakh is not shown as "100 lakh".
-  if (rupees >= CRORE - 500) return `${sign}₹${trim(rupees / CRORE, 2)}${NBSP}crore`;
+  if (rupees >= CRORE - 500) return `${sign}₹${grouped(rupees / CRORE)}${NBSP}crore`;
   if (rupees >= LAKH) return `${sign}₹${trim(rupees / LAKH, 2)}${NBSP}lakh`;
   return inr(paise);
 }

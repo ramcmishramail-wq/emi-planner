@@ -10,6 +10,7 @@ const TOOLS = [
   'No-cost EMI',
   'Education loan',
   'Gold loan',
+  'Loan insurance',
   'Afford a home',
   'Rent or buy',
   'Home being built',
@@ -647,6 +648,51 @@ test('a gold loan with nothing to pay until the end runs for a year at most', as
   await page.getByLabel('How you repay').selectOption('All at the end');
   await expect(months).toHaveValue('12');
   await expect(ways.getByRole('row', { name: /^All at the end/ })).toBeVisible();
+});
+
+test('the bank’s insurance is weighed against a term plan of your own', async ({ page }) => {
+  await goTo(page, 'Loan insurance');
+  await expect(result(page)).toContainText(
+    'If the loan ends after 10\u00a0years, your own plan costs you₹1.36\u00a0lakh less',
+  );
+  await expect(result(page)).toContainText('the bank could ask₹61,200instead of ₹1,50,000');
+  await expect(result(page)).toContainText('Whenever the loan ends, your own plan costs no more');
+  await expect(result(page)).toContainText('That makes it 8.91% instead of 8.5%');
+
+  await page.getByLabel('Premium a year').fill('30,000');
+  await expect(result(page)).toContainText('your own plan costs you₹69,942 more');
+  await expect(result(page)).toContainText(
+    'If the loan runs for 5\u00a0years 1\u00a0month or longer, the bank’s insurance costs no more',
+  );
+
+  const costs = page.getByRole('region', { name: 'What each costs' });
+  const back = costs.getByRole('row', { name: /^You get back/ });
+  await expect(back).toHaveText('You get back₹31,141₹0');
+  await page
+    .getByLabel('If the loan ends early, you get back')
+    .selectOption('50%, after the first year');
+  await expect(back).toHaveText('You get back₹31,780₹0');
+  await page.getByRole('group', { name: 'After' }).getByLabel('Years').fill('20');
+  await expect(back).toHaveText('You get back₹0₹0');
+});
+
+test('insurance that is over before the loan leaves the family with a debt', async ({ page }) => {
+  await goTo(page, 'Loan insurance');
+  await expect(page.getByRole('group', { name: 'The cover lasts' })).toBeHidden();
+  await page.getByLabel('It covers you for').selectOption('A shorter time');
+  await expect(result(page)).toContainText(
+    'The bank’s insurance ends 10\u00a0years before the loan does. You still owe ₹36.05\u00a0lakh then',
+  );
+  await page.getByRole('group', { name: 'The cover lasts' }).getByLabel('Years').fill('5');
+  await expect(
+    page.getByText(
+      'The bank’s insurance would be over by then, and they would owe ₹36.05\u00a0lakh',
+    ),
+  ).toBeVisible();
+  await page.getByRole('group', { name: 'Time to repay' }).getByLabel('Years').fill('5');
+  await expect(result(page)).not.toContainText('before the loan does');
+  await page.getByRole('button', { name: 'Copy my loan from Plan' }).click();
+  await expect(result(page)).toContainText('ends 15\u00a0years before the loan does');
 });
 
 test('an overdraft loan is weighed against the bank and against prepaying', async ({ page }) => {

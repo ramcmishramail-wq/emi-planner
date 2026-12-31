@@ -25,6 +25,7 @@ import {
   toEducation,
   toEngine,
   toGold,
+  toInsured,
   toParking,
   toTax,
 } from '../src/state/planner.ts';
@@ -61,6 +62,7 @@ describe('amounts', () => {
     expect(inrShort(52_40_000_00)).toBe('₹52.4\u00a0lakh');
     expect(inrShort(99_99_800_00)).toBe('₹1\u00a0crore');
     expect(inrShort(-1_25_00_000_00)).toBe('−\u2060₹1.25\u00a0crore');
+    expect(inrShort(12_345_60_00_000_00)).toBe('₹12,345.6\u00a0crore');
     expect(inrShort(900_00)).toBe('₹900');
     expect([0, 5000_00, 2_50_000_00, 1_50_00_000_00].map(axisMoney)).toEqual([
       '0',
@@ -332,6 +334,47 @@ describe('an overdraft loan', () => {
       years: 2.5,
     };
     expect(sanitize({ overdraft: broken }, defaults).overdraft).toEqual(defaults.overdraft);
+  });
+});
+
+describe('loan insurance', () => {
+  it('becomes paise, and ends no later than the loan', () => {
+    const { loan, endsAfter } = toInsured({ ...defaults.insurance, extraPct: 0.05 });
+    expect(loan).toEqual({
+      principal: 50_00_000_00,
+      months: 240,
+      annualRatePct: 8.5,
+      premium: 1_50_000_00,
+      gstPct: 18,
+      coverMonths: 240,
+      refund: 'seventy',
+      extraPct: 0.05,
+      yearly: 9_400_00,
+    });
+    expect(endsAfter).toBe(120);
+    const short = toInsured({ ...defaults.insurance, months: 36, coverMonths: 60 });
+    expect([short.loan.coverMonths, short.endsAfter]).toEqual([36, 36]);
+    expect(toInsured({ ...defaults.insurance, coverMonths: 60 }).loan.coverMonths).toBe(60);
+  });
+
+  it('is kept in a link, and repaired if something in it is invalid', () => {
+    const mine = { ...defaults.insurance, coverMonths: 120, refund: 'half' as const, premium: 0 };
+    const link = encodeState({ ...defaults, insurance: mine });
+    expect(decodeState(link, defaults)?.insurance).toEqual(mine);
+    const broken = {
+      amount: 999,
+      months: 1.5,
+      ratePct: 61,
+      premium: -1,
+      coverMonths: 'all',
+      refund: 'some',
+      extraPct: 11,
+      yearly: '9400',
+      endsAfter: 0,
+    };
+    expect(sanitize({ insurance: broken }, defaults).insurance).toEqual(defaults.insurance);
+    const months = sanitize({ insurance: { months: 60, coverMonths: 999 } }, defaults).insurance;
+    expect(months.coverMonths).toBe(60);
   });
 });
 

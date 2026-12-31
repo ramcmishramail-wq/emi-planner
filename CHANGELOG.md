@@ -1,5 +1,18 @@
 # Changes
 
+## 2.2.0
+
+### Added
+
+- Loan insurance: what the insurance that banks add to a loan really costs, against a term plan of your own. It counts the interest on the premium, its GST, what the insurer pays back if the loan ends early, and a higher rate for saying no. With the figures it opens with, your own plan costs ₹1.36 lakh less if the loan ends after 10 years.
+- It shows how little the bank would have to ask to match your own plan, and what each would leave your family. If the bank's insurance is over before the loan is, it says what your family would still owe.
+- LIC's own prices are listed, to measure a bank's price against.
+- It lists your rights, with the RBI rules against forced and mis-sold insurance that start on 1 January 2027.
+
+### Changed
+
+- Amounts of ₹1,000 crore or more now have their commas in words too, as in ₹12,345.6 crore.
+
 ## 2.1.0
 
 ### Added

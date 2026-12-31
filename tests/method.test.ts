@@ -7,6 +7,7 @@ import {
   checkInterest,
   compareLenders,
   costPct,
+  costPerRupee,
   dayText,
   educationLoan,
   educationTax,
@@ -16,6 +17,7 @@ import {
   goldValue,
   grown,
   ifPriceFalls,
+  insureLoan,
   MINIMUMS,
   monthlyInterest,
   monthsFor,
@@ -38,6 +40,7 @@ import {
   worth,
   type Debt,
   type DebtPlan,
+  type InsuredLoan,
   type LendersResult,
   type Loan,
   type Parking,
@@ -47,7 +50,7 @@ import {
 } from '../src/engine/index.ts';
 import { exampleStatement } from '../src/state/example-statement.ts';
 import { duration, inr, inrShort, pct } from '../src/state/format.ts';
-import { defaultState, toEducation, toGold, toParking } from '../src/state/planner.ts';
+import { defaultState, toEducation, toGold, toInsured, toParking } from '../src/state/planner.ts';
 
 /** The document with its layout removed, so that a quoted figure can be found across a line break. */
 const doc = readFileSync(new URL('../docs/method.md', import.meta.url), 'utf8')
@@ -310,6 +313,45 @@ describe('the examples in docs/method.md', () => {
     says(`the borrower has to pay ${inr(payBack)}, or pledge gold worth ₹1 lakh`);
     expect(Math.round(addGrams * 9_000)).toBeGreaterThanOrEqual(1_00_000);
     expect(Math.round((addGrams - 0.01) * 9_000)).toBeLessThanOrEqual(1_00_000);
+  });
+
+  it('loan insurance, which is also what the planner opens with', () => {
+    const { loan, endsAfter } = toInsured(defaultState(new Date()).insurance);
+    const { bank, own, aprPct } = insureLoan(loan);
+    const [theirs, mine] = [bank.months[endsAfter], own.months[endsAfter]];
+    if (!theirs || !mine) throw new Error('too few months');
+    says(`On ${inrShort(loan.principal)} at ${pct(loan.annualRatePct)} for 20 years`);
+    says(`the bank asks ${inr(loan.premium)} for its insurance`);
+    says(`the EMI ${inr(bank.emi)} instead of ${inr(own.emi)}, and the APR ${pct(aprPct ?? 0)}`);
+    says(
+      `If the loan ends after 10 years, the premium has cost ${inr(theirs.interest)} of interest`,
+    );
+    expect([loan.months, endsAfter]).toEqual([240, 120]);
+    says(`HDFC Life would pay back ${inr(theirs.refund)}`);
+    const perRupee = costPerRupee(loan, endsAfter);
+    says(`cost ${inrShort(theirs.cost)}, or ${inr(perRupee * 100_00)} for every ₹100 of premium`);
+    says(`your own at ${inr(loan.yearly)} a year costs ${inr(mine.cost)} by then`);
+    says(`ask no more than ${inr(Math.floor(mine.cost / perRupee / 100_00) * 100_00)}`);
+    says(`and leave your family ${inrShort(mine.cover - mine.owed)}`);
+  });
+
+  it('the loan insurance worked out by moneykarma', () => {
+    const theirs = (refund: InsuredLoan['refund']): ReturnType<typeof insureLoan>['bank'] =>
+      insureLoan({
+        principal: toPaise(60_00_000),
+        months: 240,
+        annualRatePct: 7.4,
+        premium: toPaise(1_20_000),
+        gstPct: 0,
+        coverMonths: 240,
+        refund,
+        extraPct: 0,
+        yearly: 0,
+      }).bank;
+    const back = (refund: InsuredLoan['refund']): string =>
+      inr(theirs(refund).months[96]?.refund ?? 0);
+    says(`it costs ${inr(theirs('none').months[240]?.cost ?? 0)} over the whole loan`);
+    says(`${back('half')} comes back by SBI Life's rule and ${back('seventy')} by HDFC Life's`);
   });
 
   it('an overdraft loan, which is also what the planner opens with', () => {

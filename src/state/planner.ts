@@ -25,6 +25,7 @@ import {
   type Gold,
   type GoldTerms,
   type GoldWay,
+  type InsuredLoan,
   type Loan,
   type MinimumId,
   type Paise,
@@ -32,6 +33,7 @@ import {
   type PlanOptions,
   type RateAdjust,
   type RateBasis,
+  type RefundRule,
   type RepoPeriod,
   type TaxHome,
   type TaxOwner,
@@ -131,6 +133,23 @@ export interface PlannerState extends LoanPlan {
     fee: number;
     /** The lender's own limit, as a share of the value. */
     limitPct: number;
+  };
+  insurance: {
+    amount: number;
+    months: number;
+    /** With the insurance that the bank sells. */
+    ratePct: number;
+    /** What the bank asks for it, once, with GST. */
+    premium: number;
+    /** How long it lasts. Null: as long as the loan. */
+    coverMonths: number | null;
+    refund: RefundRule;
+    /** Points that the rate goes up by without the bank's insurance. */
+    extraPct: number;
+    /** What a term plan of the user's own costs a year. */
+    yearly: number;
+    /** The month after which the loan ends. */
+    endsAfter: number;
   };
   transfer: {
     outstanding: number;
@@ -240,6 +259,7 @@ export const LIMITS = {
   instalments: { min: 1, max: 60 },
   pct: { min: 0, max: 100 },
   chargePct: { min: 0, max: 10 },
+  extraPct: { min: 0, max: 10 },
   stepUpPct: { min: 0, max: 50 },
   dutyPct: { min: 0, max: 20 },
   returnPct: { min: 0, max: 40 },
@@ -363,6 +383,17 @@ export function defaultState(today: Date): PlannerState {
       endRatePct: 10,
       fee: 500,
       limitPct: 85,
+    },
+    insurance: {
+      amount: 50_00_000,
+      months: 240,
+      ratePct: 8.5,
+      premium: 1_50_000,
+      coverMonths: null,
+      refund: 'seventy',
+      extraPct: 0,
+      yearly: 9_400,
+      endsAfter: 120,
     },
     transfer: {
       outstanding: 40_00_000,
@@ -519,6 +550,23 @@ function sanitizeGold(g: Bag, d: PlannerState['gold']): PlannerState['gold'] {
   };
 }
 
+function sanitizeInsurance(i: Bag, d: PlannerState['insurance']): PlannerState['insurance'] {
+  const months = int(i.months, LIMITS.months, d.months);
+  return {
+    amount: num(i.amount, LIMITS.amount, d.amount),
+    months,
+    ratePct: num(i.ratePct, LIMITS.rate, d.ratePct),
+    premium: num(i.premium, LIMITS.money, d.premium),
+    coverMonths:
+      typeof i.coverMonths === 'number' ? int(i.coverMonths, LIMITS.months, months) : null,
+    refund:
+      i.refund === 'sixty' || i.refund === 'half' || i.refund === 'none' ? i.refund : d.refund,
+    extraPct: num(i.extraPct, LIMITS.extraPct, d.extraPct),
+    yearly: num(i.yearly, LIMITS.money, d.yearly),
+    endsAfter: int(i.endsAfter, LIMITS.months, d.endsAfter),
+  };
+}
+
 function sanitizeOverdraft(o: Bag, d: PlannerState['overdraft']): PlannerState['overdraft'] {
   return {
     amount: num(o.amount, LIMITS.amount, d.amount),
@@ -633,6 +681,7 @@ export function sanitize(value: unknown, defaults: PlannerState): PlannerState {
     },
     education: sanitizeEducation(bag(s.education), d.education),
     gold: sanitizeGold(bag(s.gold), d.gold),
+    insurance: sanitizeInsurance(bag(s.insurance), d.insurance),
     transfer: sanitizeTransfer(bag(s.transfer), d.transfer),
     overdraft: sanitizeOverdraft(bag(s.overdraft), d.overdraft),
     afford: {
@@ -828,6 +877,24 @@ export function toGold(g: PlannerState['gold']): {
       months: g.months,
       limitPct: g.limitPct,
     }),
+  };
+}
+
+/** The loan with its two kinds of insurance, and the month after which it ends. */
+export function toInsured(i: PlannerState['insurance']): { loan: InsuredLoan; endsAfter: number } {
+  return {
+    loan: {
+      principal: toPaise(i.amount),
+      months: i.months,
+      annualRatePct: i.ratePct,
+      premium: toPaise(i.premium),
+      gstPct: GST_PCT,
+      coverMonths: Math.min(i.coverMonths ?? i.months, i.months),
+      refund: i.refund,
+      extraPct: i.extraPct,
+      yearly: toPaise(i.yearly),
+    },
+    endsAfter: Math.min(i.endsAfter, i.months),
   };
 }
 

@@ -8,6 +8,7 @@ export * from './education.ts';
 export * from './emi.ts';
 export * from './goal.ts';
 export * from './gold.ts';
+export * from './insurance.ts';
 export * from './invest.ts';
 export * from './irr.ts';
 export * from './money.ts';

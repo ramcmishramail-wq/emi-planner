@@ -9,6 +9,7 @@ import {
   chargedRates,
   checkInterest,
   constructionLoan,
+  costPerRupee,
   educationTax,
   emiFor,
   equalReleases,
@@ -18,6 +19,7 @@ import {
   goldPlan,
   goldValue,
   ifPriceFalls,
+  insureLoan,
   monthClear,
   monthsFor,
   mostOn,
@@ -40,6 +42,7 @@ import {
   type EducationLoan,
   type Gold,
   type GoldTerms,
+  type InsuredLoan,
   type Loan,
   type Parking,
   type PlanOptions,
@@ -252,6 +255,33 @@ describe('the engine agrees with a separate implementation', () => {
     }
     sameRate(shareToPark(parking), want.share);
     expect(reserveToPark(parking, input.after)).toBe(want.reserve);
+  });
+
+  it.each(reference.insurances.map((c, i) => [i, c] as const))('insurance %i', (_, c) => {
+    const { input, expect: want } = c;
+    const loan: InsuredLoan = {
+      principal: input.principal,
+      months: input.months,
+      annualRatePct: input.rate,
+      premium: input.premium,
+      gstPct: 18,
+      coverMonths: input.cover,
+      refund: input.refund as InsuredLoan['refund'],
+      extraPct: input.extra,
+      yearly: input.yearly,
+    };
+    const { bank, own, aprPct: apr } = insureLoan(loan);
+    const [theirs, mine] = [bank.months[input.end], own.months[input.end]];
+    expect({
+      emis: [bank.emi, own.emi],
+      own: mine?.cost,
+      owed: theirs?.owed,
+      cover: theirs?.cover,
+    }).toEqual({ emis: want.emis, own: want.own, owed: want.owed, cover: want.cover });
+    near(theirs?.refund, want.refund);
+    near(theirs?.cost, want.bank);
+    sameRate(apr, want.apr);
+    expect(costPerRupee(loan, input.end)).toBeCloseTo(want.perRupee, 9);
   });
 
   it.each(reference.homes.map((c, i) => [i, c] as const))('home %i', (_, c) => {

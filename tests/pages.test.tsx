@@ -21,7 +21,19 @@ const full: PlannerState = {
 /** Every word that a choice in the planner can stand for. */
 const WORDS = [
   ...['emi', 'tenure', 'both', 'rise2022', 'all', 'repo', 'told', 'old', 'new', 'flat'],
-  ...['reducing', 'once', 'monthly', 'none', 'part', 'end', 'interest', 'My card'],
+  ...[
+    'reducing',
+    'once',
+    'monthly',
+    'none',
+    'part',
+    'end',
+    'interest',
+    'seventy',
+    'sixty',
+    'half',
+    'My card',
+  ],
 ];
 const round = (x: number): number => Math.round(x * 100) / 100;
 

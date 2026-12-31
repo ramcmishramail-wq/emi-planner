@@ -1,6 +1,6 @@
 # How the numbers are worked out
 
-Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 960 cases: 550 random ones, and 410 unusual ones such as loans at 0%, over one month or over 40 years.
+Every rule the planner follows, with worked examples. [`tests/method.test.ts`](../tests/method.test.ts) recalculates each example and fails if a figure here is out of date. [`tests/reference/reference.py`](../tests/reference/reference.py) is a second program written from these rules, and the planner has to agree with it on 1,040 cases: 600 random ones, and 440 unusual ones such as loans at 0%, over one month or over 40 years.
 
 - [Money and rounding](#money-and-rounding)
 - [EMI](#emi)
@@ -18,6 +18,7 @@ Every rule the planner follows, with worked examples. [`tests/method.test.ts`](.
 - [Credit cards](#credit-cards)
 - [Education loans](#education-loans)
 - [Gold loans](#gold-loans)
+- [Loan insurance](#loan-insurance)
 - [Homes under construction](#homes-under-construction)
 - [What you can afford](#what-you-can-afford)
 - [Rent or buy](#rent-or-buy)
@@ -252,6 +253,34 @@ How far the price can fall is the part of the gold's value that the loan doesn't
 > You borrow ₹2 lakh and repay ₹2,20,943 at the end. The price can fall by 9.1% before your lender can ask for more. After a fall of 30%, it can ask for ₹45,826, or for 7.44 grams of the same gold. If you had borrowed ₹1,54,174 or less, it could ask for nothing. With EMIs of ₹17,584 instead, the price can fall by 17.1% in the first month and by 92.7% in the last.
 >
 > The advisers Vinod Kothari Consultants [work out](https://vinodkothari.com/2026/12/margin-calls-on-gold-loans-should-lenders-predict-the-fall-or-wait-for-an-actual-breach/) a loan at 14% on gold worth ₹10 lakh, with a limit of 75% and nothing to pay until the end. It can be ₹6,52,547 for 12 months. If the price falls by 10% after six months, the borrower has to pay ₹69,958, or pledge gold worth ₹1 lakh. The planner gets the same.
+
+## Loan insurance
+
+Banks sell insurance that repays the loan if you die. It has one premium, which the bank lends you on top of the loan. The other way is a term plan of your own, with a premium every year. Each is compared with the same loan and no insurance at all, up to the month in which the loan ends. What is still owed is repaid then.
+
+- **The bank's insurance** costs the premium and the interest on it, less what the insurer pays back.
+- **Your own plan** costs a premium for every year that has started. If the bank asks a higher rate because you said no to its insurance, the extra interest counts too.
+
+Both are added up in plain rupees. Paying the bank's premium from your savings costs as much as having it lent to you, because that money would have made the loan smaller.
+
+The costs are worked out with EMIs that are not rounded. Rounding an EMI up by a few paise makes a long loan end sooner, and on a big loan that can hide what a small premium costs.
+
+**What you get back.** If the loan ends before the insurance does, the insurer pays back a part of the premium, without its GST of 18%:
+
+- HDFC Life pays 70%, and ICICI Prudential 70% or 60%, depending on the policy. That is multiplied by the share of the months that is left, and by the share of the loan that is still owed.
+- SBI Life pays 50%, multiplied by the share of the months that is left. In the first year it pays nothing.
+
+**What the insurance would pay.** The bank's pays what you still owe, for as long as it lasts. Your own plan's cover is as big as the loan was at first, and stays that big.
+
+**What the bank could ask.** Every rupee of its premium costs you the same. What your own plan costs, divided by that, is the premium at which both ways cost the same. The page rounds it down to ₹100.
+
+The bank has to count its premium in the [APR](#apr-and-flat-rates). The page shows the rate at which all the EMIs repay the loan without the premium.
+
+> **Example.** On ₹50 lakh at 8.5% for 20 years, the bank asks ₹1,50,000 for its insurance. That makes the EMI ₹44,693 instead of ₹43,392, and the APR 8.91%. If the loan ends after 10 years, the premium has cost ₹1,11,199 of interest, and HDFC Life would pay back ₹31,141. In all, the insurance has cost ₹2.3 lakh, or ₹153 for every ₹100 of premium.
+>
+> A term plan of your own at ₹9,400 a year costs ₹94,000 by then. To match that, the bank could ask no more than ₹61,200. If you died, your own plan would repay the loan too, and leave your family ₹15 lakh.
+>
+> [moneykarma's example](https://moneykarma.com/blog/home-loan-insurance-mandatory-cost-term-plan/) is ₹60 lakh at 7.4% for 20 years, with a premium of ₹1,20,000 and no GST. They work out that it costs ₹2,30,253 over the whole loan. If the loan ends after eight years, ₹36,000 comes back by SBI Life's rule and ₹38,382 by HDFC Life's. The planner gets the same.
 
 ## Homes under construction
 

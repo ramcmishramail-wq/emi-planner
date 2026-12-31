@@ -9,6 +9,7 @@ import { ConstructionTab } from './ConstructionTab.tsx';
 import { DebtsTab } from './DebtsTab.tsx';
 import { EducationTab } from './EducationTab.tsx';
 import { GoldTab } from './GoldTab.tsx';
+import { InsuranceTab } from './InsuranceTab.tsx';
 import { NoCostTab } from './NoCostTab.tsx';
 import { OverdraftTab } from './OverdraftTab.tsx';
 import { PlanTab } from './PlanTab.tsx';
@@ -40,6 +41,7 @@ export const VIEWS: Record<ToolId, ComponentType<TabProps & VisitProps>> = {
   'no-cost': NoCostTab,
   education: EducationTab,
   gold: GoldTab,
+  insurance: InsuranceTab,
   afford: AffordTab,
   rent: RentBuyTab,
   build: ConstructionTab,

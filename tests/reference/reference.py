@@ -515,6 +515,54 @@ def parking(case):
     }
 
 
+def insurance(case):
+    """What two ways to be insured have cost, and what they pay, if the loan ends after some months.
+
+    The bank lends its premium on top of the loan. A plan of one's own has a premium a year, and can
+    come with a higher rate. Each costs what it adds to the same loan without insurance.
+    """
+    principal, months, end = case["principal"], case["months"], case["end"]
+    premium, cover = case["premium"], case["cover"]
+    lent = principal + premium
+    usual, dearer = exact(case["rate"]), exact(case["rate"]) + exact(case["extra"])
+
+    def one_rupee(rate):
+        """What is owed on a rupee in the end, and the interest on it by then. EMIs are not rounded."""
+        r = Decimal(rate.numerator) / rate.denominator / 1200
+        growth = (1 + r) ** months
+        emi = r * growth / (growth - 1) if r else Decimal(1) / months
+        owed, interest = Decimal(1), Decimal(0)
+        for _ in range(end):
+            interest += owed * r
+            owed += owed * r - emi
+        return Fraction(owed), Fraction(interest)
+
+    owed, interest = one_rupee(usual)
+    unused = Fraction(max(0, cover - end), cover)
+    back = {
+        "seventy": Fraction(7, 10) * unused * owed,
+        "sixty": Fraction(3, 5) * unused * owed,
+        "half": unused / 2 if end >= 12 else 0,
+        "none": 0,
+    }[case["refund"]]
+    # A premium with GST is 118% of what the insurer gets.
+    refund = paise(premium * back * 100 / 118)
+    r = Decimal(usual.numerator) / usual.denominator / 1200
+    growth = (1 + r) ** months
+    emi = lent * (r * growth / (growth - 1) if r else Decimal(1) / months)
+    return {
+        "emis": [instalment(lent, usual, months), instalment(principal, dearer, months)],
+        "refund": refund,
+        "bank": premium + paise(premium * interest) - refund,
+        "own": max(1, ceil(end / 12)) * case["yearly"]
+        + paise(principal * (one_rupee(dearer)[1] - interest)),
+        "owed": paise(lent * owed),
+        "cover": paise(lent * owed) if end < cover else 0,
+        "apr": apr(principal, [emi] * months),
+        "perRupee": float(1 + interest - back * 100 / 118),
+    }
+
+
 def construction(case):
     total, months, rate = case["principal"], case["months"], case["rate"]
     ready = case["possession"]
@@ -1519,6 +1567,69 @@ def parked_savings(rng):
         yield "parkings", {**usual, **change}
 
 
+def insured_loans(rng):
+    """Loans with the bank's insurance or a term plan of one's own: 50 random, 30 unusual."""
+    for _ in range(50):
+        principal = rng.randrange(2_00_000, 3_00_00_000)
+        months = rng.randrange(12, 361)
+        yield "insurances", {
+            "principal": principal * 100,
+            "months": months,
+            "rate": rng.randrange(7 * 20, 15 * 20) / 20,
+            "premium": round(principal * rng.uniform(0.005, 0.05)) * 100,
+            "cover": rng.choice([months, months, rng.randrange(1, months + 1)]),
+            "refund": rng.choice(["seventy", "sixty", "half", "none"]),
+            "extra": rng.choice([0, 0, 0.05, 0.1, 0.25, 0.5]),
+            "yearly": rng.randrange(1_000, 60_000) * 100,
+            "end": rng.randrange(1, months + 1),
+        }
+    usual = {
+        "principal": 50 * LAKH,
+        "months": 240,
+        "rate": 8.5,
+        "premium": 1_50_000_00,
+        "cover": 240,
+        "refund": "seventy",
+        "extra": 0,
+        "yearly": 9_400_00,
+        "end": 120,
+    }
+    for change in [
+        {},
+        {"end": 0},
+        {"end": 1},
+        {"end": 239},
+        {"end": 240},
+        {"refund": "half"},
+        {"refund": "half", "end": 0},
+        {"refund": "half", "end": 11},
+        {"refund": "half", "end": 12},
+        {"refund": "sixty", "end": 13},
+        {"refund": "none"},
+        # Insurance that is over before the loan is, on the last day it lasts and around it.
+        {"cover": 120},
+        {"cover": 121},
+        {"cover": 119, "refund": "half"},
+        {"cover": 1, "end": 1},
+        {"cover": 1, "end": 0},
+        {"premium": 0},
+        {"yearly": 0},
+        {"premium": 0, "yearly": 0, "extra": 0.05},
+        {"extra": 0.05},
+        {"extra": 10},
+        {"rate": 0},
+        {"rate": 0, "extra": 0.25, "refund": "half"},
+        {"rate": 60, "months": 480, "cover": 480, "end": 400},
+        {"rate": 60, "months": 480, "cover": 480, "end": 480, "extra": 5},
+        {"months": 1, "cover": 1, "end": 1},
+        {"months": 1, "cover": 1, "end": 0, "refund": "none"},
+        {"principal": SMALLEST, "premium": 50_00, "yearly": 10_00},
+        {"principal": SMALLEST, "premium": 5 * LAKH, "end": 60},
+        {"principal": LARGEST, "premium": 3 * CRORE, "yearly": 20 * LAKH, "end": 77},
+    ]:
+        yield "insurances", {**usual, **change}
+
+
 def statement(rng, n):
     """The account of a borrower whose lender keeps to the agreed rate at first, but maybe not later."""
     rates = lambda low, high: rng.randrange(low * 20, high * 20 + 1) / 20
@@ -1565,6 +1676,7 @@ SOLVE = {
     "educations": education,
     "golds": gold,
     "parkings": parking,
+    "insurances": insurance,
 }
 
 
@@ -1579,6 +1691,7 @@ def cases():
         study_loans(rng),
         gold_loans(rng),
         parked_savings(rng),
+        insured_loans(rng),
     ):
         out[name].append({"input": case, "expect": SOLVE[name](case)})
     return out
