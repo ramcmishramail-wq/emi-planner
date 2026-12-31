@@ -87,7 +87,8 @@ function run(loan: RateOffers, rateAt: (instalment: number) => number) {
     // What is still owed is what the EMIs that are left can repay.
     owed = month > months ? 0 : emi / rawEmi(1, rate, months - month + 1);
   }
-  return { interest: paid + owed - principal, owed, emi };
+  // Without interest, this can come out a hair below zero.
+  return { interest: Math.max(0, paid + owed - principal), owed, emi };
 }
 
 /** What each rate costs, if the floating one moves along a path. */

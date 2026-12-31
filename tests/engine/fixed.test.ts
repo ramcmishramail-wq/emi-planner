@@ -123,6 +123,16 @@ describe('what each rate costs', () => {
     );
   });
 
+  it('is nothing at 0%, and not a hair below it', () => {
+    const free = { ...usual, principal: 29_82_008_00, months: 31, floatingPct: 0, fixedPct: 0 };
+    expect(compareRates({ ...free, fixedMonths: 1, endsAfter: 1 }, movesBy(0))).toEqual({
+      floating: 0,
+      fixed: 0,
+      exitCharge: 0,
+      lastEmi: toPaise(96_194),
+    });
+  });
+
   it('is all the interest there is, if the loan runs to its end', () => {
     const { fixed, floating, exitCharge } = compareRates(
       { ...usual, fixedMonths: 240, endsAfter: 240 },
